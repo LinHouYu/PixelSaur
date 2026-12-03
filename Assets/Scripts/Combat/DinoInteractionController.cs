@@ -63,7 +63,14 @@ namespace PixelSaur.Combat
         public float CurrentActionRemaining => Mathf.Max(0f, CurrentActionDuration - actionTimer);
 
         private bool _mobileButtonPressed = false;
+        private bool _eatButtonPressed = false;
+        private bool _drinkButtonPressed = false;
         private float _holdTimer = 0f;
+
+        /// <summary>
+        /// 开启后使用独立吃肉/喝水按键长按交互，关闭后恢复长按攻击键交互
+        /// </summary>
+        public bool StandaloneEatDrinkMode { get; set; }
 
         public bool CanDrinkWater { get; private set; }
         public bool CanEatPrey { get; private set; }
@@ -72,9 +79,27 @@ namespace PixelSaur.Combat
         public void SetButtonPressed(bool pressed)
         {
             _mobileButtonPressed = pressed;
-            if (!pressed && currentInteraction != InteractionType.None)
+            if (!pressed && !StandaloneEatDrinkMode && currentInteraction != InteractionType.None)
             {
                 InterruptInteraction("玩家按键松开，打断动作");
+            }
+        }
+
+        public void SetEatButtonPressed(bool pressed)
+        {
+            _eatButtonPressed = pressed;
+            if (!pressed && currentInteraction == InteractionType.EatingPrey)
+            {
+                InterruptInteraction("独立吃肉按键松开，打断进食");
+            }
+        }
+
+        public void SetDrinkButtonPressed(bool pressed)
+        {
+            _drinkButtonPressed = pressed;
+            if (!pressed && currentInteraction == InteractionType.DrinkingWater)
+            {
+                InterruptInteraction("独立喝水按键松开，打断饮水");
             }
         }
 
@@ -84,6 +109,7 @@ namespace PixelSaur.Combat
             _playerController = GetComponent<PlayerController>();
             _characterController = GetComponent<CharacterController>();
             _indicator = GetComponentInChildren<DinoAttackIndicator>();
+            StandaloneEatDrinkMode = PlayerPrefs.GetInt(SubSettingsPageHUD.KeyStandaloneEatDrinkBtn, 0) == 1;
 
             Screen.autorotateToPortrait = false;
             Screen.autorotateToPortraitUpsideDown = false;
@@ -243,7 +269,7 @@ namespace PixelSaur.Combat
             CanEatPrey = ediblePrey != null;
             CanDrinkWater = isNearWater && (PlayerStatusUI.Instance == null || PlayerStatusUI.Instance.Thirst < 100f);
 
-            // 3. 判定长按状态 (移动端攻击按键按住 或 PC J/E键按住)
+            // 3. 判定长按状态 (独立按键模式分别检测吃肉/喝水按键；默认模式检测长按攻击键；PC 支持 J/E)
             bool pcHold = false;
 #if ENABLE_INPUT_SYSTEM
             if (UnityEngine.InputSystem.Keyboard.current != null)
@@ -253,21 +279,29 @@ namespace PixelSaur.Combat
 #else
             pcHold = Input.GetKey(KeyCode.J) || Input.GetKey(KeyCode.E);
 #endif
-            bool isHolding = _mobileButtonPressed || pcHold;
+            bool wantsEat = StandaloneEatDrinkMode
+                ? (_eatButtonPressed || pcHold)
+                : (_mobileButtonPressed || pcHold);
+            bool wantsDrink = StandaloneEatDrinkMode
+                ? (_drinkButtonPressed || pcHold)
+                : (_mobileButtonPressed || pcHold);
+
+            bool canStartEat = wantsEat && CanEatPrey;
+            bool canStartDrink = wantsDrink && CanDrinkWater;
 
             // 4. 尚未进入交互时：必须长按按键满 0.4 秒才触发，杜绝直接走入水域自动喝水的Bug
             if (currentInteraction == InteractionType.None)
             {
-                if (isHolding && CanInteract)
+                if (canStartEat || canStartDrink)
                 {
                     _holdTimer += Time.deltaTime;
                     if (_holdTimer >= triggerDelay)
                     {
-                        if (CanEatPrey)
+                        if (canStartEat)
                         {
                             StartInteraction(InteractionType.EatingPrey, ediblePrey != null ? ediblePrey.FeedBiteDuration : 5.0f);
                         }
-                        else if (CanDrinkWater)
+                        else if (canStartDrink)
                         {
                             StartInteraction(InteractionType.DrinkingWater, drinkInterval);
                         }
@@ -278,10 +312,11 @@ namespace PixelSaur.Combat
                     _holdTimer = 0f;
                 }
             }
-            // 5. 正在交互中：按键松开立即打断，或数值回满自动打断
+            // 5. 正在交互中：对应按键松开立即打断，或数值回满自动打断
             else
             {
-                if (!isHolding)
+                bool stillHoldingCurrent = currentInteraction == InteractionType.EatingPrey ? wantsEat : wantsDrink;
+                if (!stillHoldingCurrent)
                 {
                     InterruptInteraction("按键松开，动作打断");
                     return;

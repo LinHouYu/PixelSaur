@@ -37,6 +37,8 @@ namespace PixelSaur.UI
         public const string KeySfxVolume = "SETTING_AUDIO_SFX_VOLUME";
         public const string KeyLookSensitivity = "SETTING_CTRL_LOOK_SENSITIVITY";
         public const string KeyDynamicJoystick = "SETTING_CTRL_DYNAMIC_JOYSTICK";
+        public const string KeyStandaloneSprintBtn = "SETTING_CTRL_STANDALONE_SPRINT";
+        public const string KeyStandaloneEatDrinkBtn = "SETTING_CTRL_STANDALONE_EAT_DRINK";
         public const string KeyHaptics = "SETTING_CTRL_HAPTICS";
         public const string KeyAttackLock = "SETTING_CTRL_ATTACK_LOCK";
         public const string KeyControlGuide = "SETTING_CTRL_KEY_GUIDE";
@@ -77,12 +79,16 @@ namespace PixelSaur.UI
 
         [Header("样式与资源")]
         [SerializeField] private Sprite roundedPillSprite;
+        [SerializeField] private Sprite buttonPillSprite;
         [SerializeField] private Color fullScreenCoverColor = new Color(0.05f, 0.07f, 0.10f, 1.00f);
-        [SerializeField] private Color cardBgColor = new Color(0.09f, 0.13f, 0.18f, 0.94f);
-        [SerializeField] private Color closeBtnColor = new Color(0.32f, 0.15f, 0.17f, 0.95f);
-        [SerializeField] private Color saveBtnNormalColor = new Color(0.16f, 0.24f, 0.34f, 0.96f);
-        [SerializeField] private Color saveBtnDirtyColor = new Color(0.14f, 0.62f, 0.34f, 0.98f);
-        [SerializeField] private Color resetBtnColor = new Color(0.42f, 0.22f, 0.20f, 0.96f);
+        [SerializeField] private Color cardBgColor = new Color(0.11f, 0.16f, 0.22f, 0.96f);
+        [SerializeField] private Color closeBtnColor = new Color(0.94f, 0.30f, 0.32f, 1.00f);
+        [SerializeField] private Color saveBtnNormalColor = new Color(0.28f, 0.58f, 0.92f, 1.00f);
+        [SerializeField] private Color saveBtnDirtyColor = new Color(0.22f, 0.92f, 0.46f, 1.00f);
+        [SerializeField] private Color resetBtnColor = new Color(0.96f, 0.46f, 0.24f, 1.00f);
+        [SerializeField] private Color tabGraphicsActiveColor = new Color(0.28f, 0.68f, 1.00f, 1.00f);
+        [SerializeField] private Color tabControlsActiveColor = new Color(0.20f, 0.86f, 0.72f, 1.00f);
+        [SerializeField] private Color tabInactiveColor = new Color(0.32f, 0.40f, 0.52f, 0.95f);
 
         [Header("动画时长")]
         [SerializeField] private float slideDuration = 0.28f;
@@ -93,11 +99,20 @@ namespace PixelSaur.UI
         private RectTransform _slideRoot;
         private Image _bgCover;
         private Text _titleText;
+        private Button _tabGraphicsButton;
+        private Image _tabGraphicsImg;
+        private Text _tabGraphicsText;
+        private GameObject _tabGraphicsIndicator;
+        private Button _tabControlsButton;
+        private Image _tabControlsImg;
+        private Text _tabControlsText;
+        private GameObject _tabControlsIndicator;
         private Button _closeButton;
         private Button _saveButton;
         private Image _saveButtonImage;
         private Text _saveButtonText;
         private Button _resetButton;
+        private ScrollRect _itemsScrollRect;
         private RectTransform _itemsContainer;
         private GameObject _toastObj;
         private Text _toastText;
@@ -207,6 +222,22 @@ namespace PixelSaur.UI
             },
             new SettingItemDef
             {
+                key = KeyStandaloneSprintBtn,
+                title = "独立疾跑按键",
+                desc = "开启后隐藏奔跑锁图标，点击疾跑按钮即可开关持续奔跑；关闭时按 PUBG 手游模式上滑显示并锁定",
+                defaultValue = 0,
+                widgetType = ItemWidgetType.Toggle
+            },
+            new SettingItemDef
+            {
+                key = KeyStandaloneEatDrinkBtn,
+                title = "独立喝水 / 吃肉按键",
+                desc = "开启后显示独立吃肉与喝水长按按钮；关闭后隐藏并恢复长按攻击键吃肉/喝水",
+                defaultValue = 0,
+                widgetType = ItemWidgetType.Toggle
+            },
+            new SettingItemDef
+            {
                 key = KeyBgmVolume,
                 title = "BGM 背景音乐音量",
                 desc = "调节背景音乐音量大小 (0%~100%)，点击数字可精准输入",
@@ -288,6 +319,10 @@ namespace PixelSaur.UI
             if (roundedPillSprite == null)
             {
                 roundedPillSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/hud_pill_bg_64x64.png");
+            }
+            if (buttonPillSprite == null)
+            {
+                buttonPillSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/ui_bevel_pill_64x64.png");
             }
 #endif
             EnsureWhiteProceduralSprites();
@@ -402,9 +437,11 @@ namespace PixelSaur.UI
             int sfxVolume = PlayerPrefs.GetInt(KeySfxVolume, 80);
             int lookSens = PlayerPrefs.GetInt(KeyLookSensitivity, 100);
             int dynJoy = PlayerPrefs.GetInt(KeyDynamicJoystick, 0);
+            int standaloneSprint = PlayerPrefs.GetInt(KeyStandaloneSprintBtn, 0);
+            int standaloneEatDrink = PlayerPrefs.GetInt(KeyStandaloneEatDrinkBtn, 0);
 
             ApplyGraphicsValues(qualityPreset, disableGrass, grassRes, renderScale, vsync, fpsLimit, waterRipple);
-            ApplyControlsValues(dynJoy, bgmVolume, sfxVolume, lookSens);
+            ApplyControlsValues(dynJoy, bgmVolume, sfxVolume, lookSens, standaloneSprint, standaloneEatDrink);
         }
 
         private static UniversalRenderPipelineAsset GetActiveURPAsset()
@@ -451,7 +488,7 @@ namespace PixelSaur.UI
             }
         }
 
-        private static void ApplyControlsValues(int dynamicJoystick, int bgmVolume, int sfxVolume, int lookSensitivityPercent)
+        private static void ApplyControlsValues(int dynamicJoystick, int bgmVolume, int sfxVolume, int lookSensitivityPercent, int standaloneSprint, int standaloneEatDrink)
         {
             if (Application.isPlaying)
             {
@@ -459,7 +496,16 @@ namespace PixelSaur.UI
                 if (joystick != null)
                 {
                     joystick.DynamicJoystick = dynamicJoystick == 1;
+                    joystick.StandaloneSprintMode = standaloneSprint == 1;
                 }
+
+                bool eatDrinkOn = standaloneEatDrink == 1;
+                var interaction = FindAnyObjectByType<PixelSaur.Combat.DinoInteractionController>(FindObjectsInactive.Include);
+                if (interaction != null)
+                {
+                    interaction.StandaloneEatDrinkMode = eatDrinkOn;
+                }
+                DinoEatDrinkButton.RefreshAllVisibility(eatDrinkOn);
 
                 var inputProxy = FindAnyObjectByType<PixelSaur.Player.PlayerInputProxy>(FindObjectsInactive.Include);
                 if (inputProxy != null)
@@ -593,12 +639,62 @@ namespace PixelSaur.UI
             _committedSettings.Clear();
             _draftSettings.Clear();
 
-            foreach (var def in GetCurrentDefs())
+            LoadDefGroup(GraphicsDefs);
+            LoadDefGroup(ControlsDefs);
+        }
+
+        private void LoadDefGroup(SettingItemDef[] defs)
+        {
+            foreach (var def in defs)
             {
                 if (def.widgetType == ItemWidgetType.KeyGuidePlaceholder || def.widgetType == ItemWidgetType.HudLayoutEditorButton) continue;
                 int val = PlayerPrefs.GetInt(def.key, def.defaultValue);
                 _committedSettings[def.key] = val;
                 _draftSettings[def.key] = val;
+            }
+        }
+
+        public void SwitchCategoryTab(SettingsCategory category)
+        {
+            if (_currentCategory == category) return;
+            UISoundManager.PlayClick();
+            CleanupStrayDropdownArtifacts();
+            _currentCategory = category;
+            RebuildItemsList();
+            UpdateTabVisuals();
+            if (_itemsScrollRect != null)
+            {
+                _itemsScrollRect.verticalNormalizedPosition = 1f;
+            }
+        }
+
+        private void UpdateTabVisuals()
+        {
+            bool isGraphics = _currentCategory == SettingsCategory.Graphics;
+            if (_tabGraphicsImg != null)
+            {
+                _tabGraphicsImg.color = isGraphics ? tabGraphicsActiveColor : tabInactiveColor;
+            }
+            if (_tabGraphicsText != null)
+            {
+                _tabGraphicsText.color = isGraphics ? Color.white : new Color(0.84f, 0.90f, 0.96f, 0.92f);
+            }
+            if (_tabGraphicsIndicator != null)
+            {
+                _tabGraphicsIndicator.SetActive(isGraphics);
+            }
+
+            if (_tabControlsImg != null)
+            {
+                _tabControlsImg.color = !isGraphics ? tabControlsActiveColor : tabInactiveColor;
+            }
+            if (_tabControlsText != null)
+            {
+                _tabControlsText.color = !isGraphics ? Color.white : new Color(0.84f, 0.90f, 0.96f, 0.92f);
+            }
+            if (_tabControlsIndicator != null)
+            {
+                _tabControlsIndicator.SetActive(!isGraphics);
             }
         }
 
@@ -687,27 +783,24 @@ namespace PixelSaur.UI
 
         private void ApplyActiveSettings()
         {
-            if (_currentCategory == SettingsCategory.Graphics)
-            {
-                ApplyGraphicsValues(
-                    _committedSettings.TryGetValue(KeyQualityPreset, out int qp) ? qp : 1,
-                    _committedSettings.TryGetValue(KeyDisableGrass, out int dg) ? dg : 0,
-                    _committedSettings.TryGetValue(KeyGrassRes, out int gr) ? gr : 1400,
-                    _committedSettings.TryGetValue(KeyRenderScale, out int rs) ? rs : 100,
-                    _committedSettings.TryGetValue(KeyVSync, out int vs) ? vs : 1,
-                    _committedSettings.TryGetValue(KeyFpsLimit, out int fps) ? fps : 120,
-                    _committedSettings.TryGetValue(KeyWaterRipple, out int wr) ? wr : 1
-                );
-            }
-            else
-            {
-                ApplyControlsValues(
-                    _committedSettings.TryGetValue(KeyDynamicJoystick, out int dj) ? dj : 0,
-                    _committedSettings.TryGetValue(KeyBgmVolume, out int bgm) ? bgm : 75,
-                    _committedSettings.TryGetValue(KeySfxVolume, out int sfx) ? sfx : 80,
-                    _committedSettings.TryGetValue(KeyLookSensitivity, out int sens) ? sens : 100
-                );
-            }
+            ApplyGraphicsValues(
+                _committedSettings.TryGetValue(KeyQualityPreset, out int qp) ? qp : 1,
+                _committedSettings.TryGetValue(KeyDisableGrass, out int dg) ? dg : 0,
+                _committedSettings.TryGetValue(KeyGrassRes, out int gr) ? gr : 1400,
+                _committedSettings.TryGetValue(KeyRenderScale, out int rs) ? rs : 100,
+                _committedSettings.TryGetValue(KeyVSync, out int vs) ? vs : 1,
+                _committedSettings.TryGetValue(KeyFpsLimit, out int fps) ? fps : 120,
+                _committedSettings.TryGetValue(KeyWaterRipple, out int wr) ? wr : 1
+            );
+
+            ApplyControlsValues(
+                _committedSettings.TryGetValue(KeyDynamicJoystick, out int dj) ? dj : 0,
+                _committedSettings.TryGetValue(KeyBgmVolume, out int bgm) ? bgm : 75,
+                _committedSettings.TryGetValue(KeySfxVolume, out int sfx) ? sfx : 80,
+                _committedSettings.TryGetValue(KeyLookSensitivity, out int sens) ? sens : 100,
+                _committedSettings.TryGetValue(KeyStandaloneSprintBtn, out int sSprint) ? sSprint : 0,
+                _committedSettings.TryGetValue(KeyStandaloneEatDrinkBtn, out int sEatDrink) ? sEatDrink : 0
+            );
         }
 
         private void HandleCloseClick()
@@ -847,7 +940,8 @@ namespace PixelSaur.UI
             }
 
             Font mainFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            _titleText.text = _currentCategory == SettingsCategory.Graphics ? "画 面 设 置" : "游 戏 控 制";
+            if (_titleText != null) _titleText.text = "游戏设置";
+            UpdateTabVisuals();
 
             SettingItemDef[] defs = GetCurrentDefs();
             float currentY = 0f;
@@ -1650,6 +1744,18 @@ namespace PixelSaur.UI
         {
             EnsureWhiteProceduralSprites();
 
+            // 自动升级旧场景中序列化残留的暗灰色操作按钮颜色
+            if (closeBtnColor.r < 0.70f || saveBtnNormalColor.b < 0.70f || resetBtnColor.r < 0.70f)
+            {
+                closeBtnColor = new Color(0.94f, 0.30f, 0.32f, 1.00f);
+                saveBtnNormalColor = new Color(0.28f, 0.58f, 0.92f, 1.00f);
+                saveBtnDirtyColor = new Color(0.22f, 0.92f, 0.46f, 1.00f);
+                resetBtnColor = new Color(0.96f, 0.46f, 0.24f, 1.00f);
+                tabGraphicsActiveColor = new Color(0.28f, 0.68f, 1.00f, 1.00f);
+                tabControlsActiveColor = new Color(0.20f, 0.86f, 0.72f, 1.00f);
+                tabInactiveColor = new Color(0.32f, 0.40f, 0.52f, 0.95f);
+            }
+
             _rootRect = GetComponent<RectTransform>();
             if (_rootRect == null) _rootRect = gameObject.AddComponent<RectTransform>();
             _rootRect.anchorMin = Vector2.zero;
@@ -1702,16 +1808,39 @@ namespace PixelSaur.UI
             titleObj.transform.SetParent(headerObj.transform, false);
             RectTransform titRT = titleObj.GetComponent<RectTransform>();
             titRT.anchorMin = new Vector2(0f, 0f);
-            titRT.anchorMax = new Vector2(0.6f, 1f);
-            titRT.offsetMin = new Vector2(44f, 0f);
-            titRT.offsetMax = Vector2.zero;
+            titRT.anchorMax = new Vector2(0f, 1f);
+            titRT.pivot = new Vector2(0f, 0.5f);
+            titRT.anchoredPosition = new Vector2(44f, 0f);
+            titRT.sizeDelta = new Vector2(230f, 0f);
             _titleText = titleObj.GetComponent<Text>();
             _titleText.font = mainFont;
-            _titleText.fontSize = 40;
+            _titleText.fontSize = 38;
             _titleText.fontStyle = FontStyle.Bold;
-            _titleText.text = _currentCategory == SettingsCategory.Controls ? "游 戏 控 制" : "画 面 设 置";
+            _titleText.text = "游戏设置";
             _titleText.color = Color.white;
             _titleText.alignment = TextAnchor.MiddleLeft;
+
+            // 顶部双分类标签栏：画面设置 | 游戏控制
+            Transform tabBarTr = headerObj.transform.Find("CategoryTabBar");
+            GameObject tabBarObj = tabBarTr != null ? tabBarTr.gameObject : new GameObject("CategoryTabBar", typeof(RectTransform));
+            tabBarObj.transform.SetParent(headerObj.transform, false);
+            RectTransform tabBarRT = tabBarObj.GetComponent<RectTransform>();
+            tabBarRT.anchorMin = new Vector2(0.5f, 0.5f);
+            tabBarRT.anchorMax = new Vector2(0.5f, 0.5f);
+            tabBarRT.pivot = new Vector2(0.5f, 0.5f);
+            tabBarRT.anchoredPosition = new Vector2(0f, 0f);
+            tabBarRT.sizeDelta = new Vector2(560f, 76f);
+
+            _tabGraphicsButton = EnsureHeaderTabButton(tabBarObj.transform, "TabGraphicsButton", "画面设置", mainFont,
+                new Vector2(-140f, 0f), new Vector2(260f, 72f), out _tabGraphicsImg, out _tabGraphicsText, out _tabGraphicsIndicator);
+            _tabGraphicsButton.onClick.RemoveAllListeners();
+            _tabGraphicsButton.onClick.AddListener(() => SwitchCategoryTab(SettingsCategory.Graphics));
+
+            _tabControlsButton = EnsureHeaderTabButton(tabBarObj.transform, "TabControlsButton", "游戏控制", mainFont,
+                new Vector2(140f, 0f), new Vector2(260f, 72f), out _tabControlsImg, out _tabControlsText, out _tabControlsIndicator);
+            _tabControlsButton.onClick.RemoveAllListeners();
+            _tabControlsButton.onClick.AddListener(() => SwitchCategoryTab(SettingsCategory.Controls));
+            UpdateTabVisuals();
 
             Transform lineTr = headerObj.transform.Find("SepLine");
             GameObject lineObj = lineTr != null ? lineTr.gameObject : new GameObject("SepLine", typeof(RectTransform), typeof(Image));
@@ -1765,6 +1894,7 @@ namespace PixelSaur.UI
             }
 
             ScrollRect sr = scrollObj.GetComponent<ScrollRect>();
+            _itemsScrollRect = sr;
             sr.viewport = vpRT;
             sr.content = _itemsContainer;
             sr.horizontal = false;
@@ -1795,6 +1925,62 @@ namespace PixelSaur.UI
             EnsureResetDialogHierarchy(mainFont);
         }
 
+        private Button EnsureHeaderTabButton(Transform parent, string name, string label, Font font,
+            Vector2 pos, Vector2 size, out Image bgImg, out Text labelText, out GameObject activeIndicator)
+        {
+            Transform tr = parent.Find(name);
+            GameObject obj = tr != null ? tr.gameObject : new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            obj.transform.SetParent(parent, false);
+
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0.5f);
+            rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+
+            bgImg = obj.GetComponent<Image>();
+            bgImg.sprite = buttonPillSprite != null ? buttonPillSprite : _whitePillSprite;
+            bgImg.type = Image.Type.Sliced;
+            bgImg.color = tabInactiveColor;
+
+            Button btn = obj.GetComponent<Button>();
+            btn.targetGraphic = bgImg;
+
+            Transform txtTr = obj.transform.Find("Text");
+            GameObject txtObj = txtTr != null ? txtTr.gameObject : new GameObject("Text", typeof(RectTransform), typeof(Text), typeof(Outline));
+            txtObj.transform.SetParent(obj.transform, false);
+            StretchFull(txtObj.GetComponent<RectTransform>());
+            labelText = txtObj.GetComponent<Text>();
+            labelText.font = font;
+            labelText.fontSize = 28;
+            labelText.fontStyle = FontStyle.Bold;
+            labelText.text = label;
+            labelText.color = Color.white;
+            labelText.alignment = TextAnchor.MiddleCenter;
+            labelText.raycastTarget = false;
+            Outline outline = txtObj.GetComponent<Outline>() ?? txtObj.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            outline.effectDistance = new Vector2(1.4f, -1.4f);
+
+            Transform indTr = obj.transform.Find("ActiveBar");
+            activeIndicator = indTr != null ? indTr.gameObject : new GameObject("ActiveBar", typeof(RectTransform), typeof(Image));
+            activeIndicator.transform.SetParent(obj.transform, false);
+            RectTransform indRT = activeIndicator.GetComponent<RectTransform>();
+            indRT.anchorMin = new Vector2(0.16f, 0f);
+            indRT.anchorMax = new Vector2(0.84f, 0f);
+            indRT.pivot = new Vector2(0.5f, 0f);
+            indRT.anchoredPosition = new Vector2(0f, 3f);
+            indRT.sizeDelta = new Vector2(0f, 5f);
+            Image indImg = activeIndicator.GetComponent<Image>();
+            indImg.sprite = _whitePillSprite;
+            indImg.type = Image.Type.Sliced;
+            indImg.color = new Color(1.0f, 0.96f, 0.72f, 1.0f);
+            indImg.raycastTarget = false;
+
+            return btn;
+        }
+
         private Button EnsureCornerButton(Transform parent, string name, string label, Font font, Color bgColor,
             Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 pos, Vector2 size, int fontSize)
         {
@@ -1810,7 +1996,7 @@ namespace PixelSaur.UI
             rt.sizeDelta = size;
 
             Image img = obj.GetComponent<Image>();
-            img.sprite = roundedPillSprite;
+            img.sprite = buttonPillSprite != null ? buttonPillSprite : _whitePillSprite;
             img.type = Image.Type.Sliced;
             img.color = bgColor;
 
@@ -1818,7 +2004,7 @@ namespace PixelSaur.UI
             btn.targetGraphic = img;
 
             Transform txtTr = obj.transform.Find("Text");
-            GameObject txtObj = txtTr != null ? txtTr.gameObject : new GameObject("Text", typeof(RectTransform), typeof(Text));
+            GameObject txtObj = txtTr != null ? txtTr.gameObject : new GameObject("Text", typeof(RectTransform), typeof(Text), typeof(Outline));
             txtObj.transform.SetParent(obj.transform, false);
             StretchFull(txtObj.GetComponent<RectTransform>());
             Text txt = txtObj.GetComponent<Text>();
@@ -1828,6 +2014,9 @@ namespace PixelSaur.UI
             txt.text = label;
             txt.color = Color.white;
             txt.alignment = TextAnchor.MiddleCenter;
+            Outline outline = txtObj.GetComponent<Outline>() ?? txtObj.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            outline.effectDistance = new Vector2(1.4f, -1.4f);
             return btn;
         }
 

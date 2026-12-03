@@ -85,6 +85,8 @@ namespace PixelSaur.UI
         public const string IdMiniMapPanel = "MiniMapPanel";
         public const string IdSprintButton = "SprintButton";
         public const string IdSprintLockButton = "SprintLockButton";
+        public const string IdDinoEatButton = "DinoEatButton";
+        public const string IdDinoDrinkButton = "DinoDrinkButton";
 
         public static readonly HudElementMeta[] EditableElements =
         {
@@ -257,6 +259,32 @@ namespace PixelSaur.UI
                 defaultSize = new Vector2(92f, 92f),
                 minSize = new Vector2(52f, 52f),
                 maxSize = new Vector2(180f, 180f),
+                lockSquareAspect = true
+            },
+            new HudElementMeta
+            {
+                id = IdDinoEatButton,
+                displayName = "吃肉按键",
+                anchorMin = new Vector2(1f, 0f),
+                anchorMax = new Vector2(1f, 0f),
+                pivot = new Vector2(0.5f, 0.5f),
+                defaultPos = new Vector2(-620f, 565f),
+                defaultSize = new Vector2(156f, 156f),
+                minSize = new Vector2(90f, 90f),
+                maxSize = new Vector2(300f, 300f),
+                lockSquareAspect = true
+            },
+            new HudElementMeta
+            {
+                id = IdDinoDrinkButton,
+                displayName = "喝水按键",
+                anchorMin = new Vector2(1f, 0f),
+                anchorMax = new Vector2(1f, 0f),
+                pivot = new Vector2(0.5f, 0.5f),
+                defaultPos = new Vector2(-435f, 645f),
+                defaultSize = new Vector2(156f, 156f),
+                minSize = new Vector2(90f, 90f),
+                maxSize = new Vector2(300f, 300f),
                 lockSquareAspect = true
             }
         };
@@ -524,6 +552,14 @@ namespace PixelSaur.UI
                 if (miniMap != null)
                 {
                     miniMap.ApplyCustomLayout(pos, size);
+                }
+            }
+            else if (meta.id == IdDinoEatButton || meta.id == IdDinoDrinkButton)
+            {
+                var edBtn = tr.GetComponent<DinoEatDrinkButton>();
+                if (edBtn != null)
+                {
+                    edBtn.ApplyCustomLayout(pos, size);
                 }
             }
         }

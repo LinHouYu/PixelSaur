@@ -2,14 +2,15 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.Events;
+using UnityEngine.SceneManagement;
 
 namespace PixelSaur.UI
 {
     /// <summary>
     /// 齿轮设置菜单面板组件：
     /// 1. 中间圆角 Panel 占比至少 60% 屏幕；
-    /// 2. Panel 内部包含 3 个按钮（从上到下）：继续游戏、画面设置、游戏控制；
-    /// 3. 所有圆角底板均使用 hud_pill_bg_64x64 九宫格切片精灵（GUID e4d5c6b7a8f90a1b2c3d4e5f6a7b8293）；
+    /// 2. Panel 内部包含 4 个高辨识度亮色按钮（从上到下）：继续游戏、恐龙仓库、游戏设置、退出岛屿（红色，点击二次确认）；
+    /// 3. 按钮保持原倒角药丸外观（ui_bevel_pill_64x64），通过明亮语义配色快速区分功能；
     /// 4. 动画效果：
     ///    - 打开：灰蒙蒙背景从下往上填充（Fill Vertical），中间 Panel 从小变大（Scale 0.2 -> 1.0）；
     ///    - 关闭：灰蒙蒙面板往下拉回到游戏（Slide Down Offscreen）。
@@ -19,9 +20,11 @@ namespace PixelSaur.UI
     {
         public static SettingsMenuPanelHUD Instance { get; private set; }
 
-        [Header("精灵资产 (hud_pill_bg_64x64)")]
-        [Tooltip("九宫格圆角切片底板精灵 (GUID e4d5c6b7a8f90a1b2c3d4e5f6a7b8293)")]
+        [Header("精灵资产")]
+        [Tooltip("面板底层圆角切片底板精灵 (hud_pill_bg_64x64)")]
         [SerializeField] private Sprite roundedPillSprite;
+        [Tooltip("按钮明亮倒角药丸精灵 (ui_bevel_pill_64x64，与大厅按钮保持统一形状但支持明亮色彩)")]
+        [SerializeField] private Sprite buttonPillSprite;
 
         [Header("尺寸与比例 (占比至少 60% 屏幕)")]
         [Range(0.6f, 0.95f)]
@@ -29,13 +32,16 @@ namespace PixelSaur.UI
         [Range(0.6f, 0.95f)]
         [SerializeField] private float panelHeightRatio = 0.80f;
 
-        [Header("颜色配置")]
-        [SerializeField] private Color foggyOverlayColor = new Color(0.22f, 0.25f, 0.30f, 0.72f);
-        [SerializeField] private Color panelBgColor = new Color(0.38f, 0.42f, 0.48f, 0.96f);
-        [SerializeField] private Color resumeBtnColor = new Color(0.70f, 1.10f, 1.35f, 1.0f);
+        [Header("颜色配置（高辨识度亮色语义配色）")]
+        [SerializeField] private Color foggyOverlayColor = new Color(0.16f, 0.20f, 0.26f, 0.72f);
+        [SerializeField] private Color panelBgColor = new Color(0.55f, 0.62f, 0.72f, 0.96f);
+        [SerializeField] private Color resumeBtnColor = new Color(0.24f, 0.96f, 0.46f, 1.0f);
+        [SerializeField] private Color warehouseBtnColor = new Color(0.20f, 0.86f, 0.94f, 1.0f);
+        [SerializeField] private Color gameSettingsBtnColor = new Color(0.28f, 0.68f, 1.00f, 1.0f);
+        [SerializeField] private Color exitIslandBtnColor = new Color(0.98f, 0.28f, 0.28f, 1.0f);
         [SerializeField] private Color buttonBgColor = Color.white;
-        [SerializeField] private Color buttonHoverColor = new Color(1.15f, 1.15f, 1.15f, 1f);
-        [SerializeField] private Color buttonPressedColor = new Color(0.70f, 0.85f, 1.0f, 1f);
+        [SerializeField] private Color buttonHoverColor = new Color(1.08f, 1.08f, 1.08f, 1f);
+        [SerializeField] private Color buttonPressedColor = new Color(0.84f, 0.90f, 1.0f, 1f);
 
         [Header("动画时长")]
         [SerializeField] private float openDuration = 0.35f;
@@ -46,6 +52,7 @@ namespace PixelSaur.UI
         public UnityEvent onWarehouseClicked;
         public UnityEvent onGraphicsSettingsClicked;
         public UnityEvent onControlsClicked;
+        public UnityEvent onExitIslandConfirmed;
 
         [Header("节点与组件引用")]
         [SerializeField] private RectTransform rootRect;
@@ -58,10 +65,15 @@ namespace PixelSaur.UI
         [SerializeField] private Button graphicsButton;
         [SerializeField] private Button controlsButton;
 
+        private GameObject _exitConfirmModalObj;
+        private Button _exitConfirmYesBtn;
+        private Button _exitConfirmNoBtn;
+
         private Coroutine _animCoroutine;
         private bool _isOpen = false;
 
         public bool IsOpen => _isOpen;
+        public bool IsExitConfirmOpen => _exitConfirmModalObj != null && _exitConfirmModalObj.activeSelf;
 
         private void Awake()
         {
@@ -94,18 +106,25 @@ namespace PixelSaur.UI
             {
                 roundedPillSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/hud_pill_bg_64x64.png");
             }
+            if (buttonPillSprite == null)
+            {
+                buttonPillSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/ui_bevel_pill_64x64.png");
+            }
 #endif
         }
 
         public void RestoreOriginalButtonColors()
         {
             panelHeightRatio = 0.80f;
-            foggyOverlayColor = new Color(0.22f, 0.25f, 0.30f, 0.72f);
-            panelBgColor = new Color(0.38f, 0.42f, 0.48f, 0.96f);
-            resumeBtnColor = new Color(0.75f, 1.00f, 1.00f, 1.0f);
+            foggyOverlayColor = new Color(0.16f, 0.20f, 0.26f, 0.72f);
+            panelBgColor = new Color(0.55f, 0.62f, 0.72f, 0.96f);
+            resumeBtnColor = new Color(0.24f, 0.96f, 0.46f, 1.0f);
+            warehouseBtnColor = new Color(0.20f, 0.86f, 0.94f, 1.0f);
+            gameSettingsBtnColor = new Color(0.28f, 0.68f, 1.00f, 1.0f);
+            exitIslandBtnColor = new Color(0.98f, 0.28f, 0.28f, 1.0f);
             buttonBgColor = Color.white;
-            buttonHoverColor = new Color(1.0f, 1.0f, 1.0f, 1f);
-            buttonPressedColor = new Color(0.82f, 0.90f, 1.0f, 1f);
+            buttonHoverColor = new Color(1.08f, 1.08f, 1.08f, 1f);
+            buttonPressedColor = new Color(0.84f, 0.90f, 1.0f, 1f);
         }
 
         private static void SetLayerRecursively(Transform root, int layer)
@@ -120,8 +139,8 @@ namespace PixelSaur.UI
 
         public void EnsureUIHierarchy()
         {
-            // 修复旧场景中序列化残留的暗灰色按钮配色，确保按钮还原贴图本身颜色而不删除任何图片或组件
-            if (buttonBgColor.r < 0.85f || buttonBgColor.g < 0.85f || buttonBgColor.b < 0.85f || panelBgColor.r < 0.30f)
+            // 自动升级旧场景中序列化残留的暗灰色按钮配色，确保按钮明亮清晰可一眼辨识
+            if (resumeBtnColor.r > 0.50f || exitIslandBtnColor.r < 0.80f || gameSettingsBtnColor.b < 0.80f || panelBgColor.r < 0.45f)
             {
                 RestoreOriginalButtonColors();
             }
@@ -252,24 +271,28 @@ namespace PixelSaur.UI
             vlg.childForceExpandWidth = false;
             vlg.childForceExpandHeight = false;
 
-            // 按钮 1: 继续游戏
+            // 按钮 1: 继续游戏（亮翠绿）
             resumeButton = EnsureMenuButton(groupObj.transform, "ResumeButton", "继续游戏", mainFont, resumeBtnColor);
-            // 按钮 2: 恐龙仓库（直接打开仓库在游戏或大厅中切换出战恐龙与皮肤）
-            warehouseButton = EnsureMenuButton(groupObj.transform, "WarehouseButton", "恐龙仓库", mainFont, new Color(0.78f, 1.00f, 0.90f, 1.0f));
-            // 按钮 3: 画面设置
-            graphicsButton = EnsureMenuButton(groupObj.transform, "GraphicsButton", "画面设置", mainFont, buttonBgColor);
-            // 按钮 4: 游戏控制
-            controlsButton = EnsureMenuButton(groupObj.transform, "ControlsButton", "游戏控制", mainFont, buttonBgColor);
+            // 按钮 2: 恐龙仓库（亮青蓝）
+            warehouseButton = EnsureMenuButton(groupObj.transform, "WarehouseButton", "恐龙仓库", mainFont, warehouseBtnColor);
+            // 按钮 3: 游戏设置（合并画面设置与游戏控制双标签，亮天蓝）
+            graphicsButton = EnsureMenuButton(groupObj.transform, "GraphicsButton", "游戏设置", mainFont, gameSettingsBtnColor);
+            // 按钮 4: 退出岛屿（亮红色，点击二次确认返回主菜单）
+            controlsButton = EnsureMenuButton(groupObj.transform, "ControlsButton", "退出岛屿", mainFont, exitIslandBtnColor);
 
             if (resumeButton != null) resumeButton.transform.SetSiblingIndex(0);
             if (warehouseButton != null) warehouseButton.transform.SetSiblingIndex(1);
             if (graphicsButton != null) graphicsButton.transform.SetSiblingIndex(2);
             if (controlsButton != null) controlsButton.transform.SetSiblingIndex(3);
 
+            // 5. 退出岛屿二次确认弹窗（初始隐藏）
+            EnsureExitConfirmModal(mainFont);
+
             if (!_isOpen)
             {
                 if (centerPanelRect != null) centerPanelRect.localScale = Vector3.one;
                 SetFoggyFill(0f);
+                if (_exitConfirmModalObj != null) _exitConfirmModalObj.SetActive(false);
             }
         }
 
@@ -283,7 +306,7 @@ namespace PixelSaur.UI
             btnRT.sizeDelta = new Vector2(680f, 98f);
 
             Image img = btnObj.GetComponent<Image>();
-            img.sprite = roundedPillSprite;
+            img.sprite = buttonPillSprite != null ? buttonPillSprite : roundedPillSprite;
             img.type = Image.Type.Sliced;
             img.color = baseColor;
             img.raycastTarget = true;
@@ -377,17 +400,208 @@ namespace PixelSaur.UI
         private void HandleGraphicsClick()
         {
             UISoundManager.PlayOpen();
-            Debug.Log("<color=#66CCFF>[SettingsMenuPanelHUD] 点击【画面设置】。</color>");
+            Debug.Log("<color=#66CCFF>[SettingsMenuPanelHUD] 点击【游戏设置】，打开画面设置 / 游戏控制双标签设置页。</color>");
             onGraphicsSettingsClicked?.Invoke();
             SubSettingsPageHUD.OpenPage(SettingsCategory.Graphics);
         }
 
         private void HandleControlsClick()
         {
-            UISoundManager.PlayOpen();
-            Debug.Log("<color=#66CCFF>[SettingsMenuPanelHUD] 点击【游戏控制】。</color>");
+            UISoundManager.PlayAlert();
+            Debug.Log("<color=#FF6666>[SettingsMenuPanelHUD] 点击【退出岛屿】，弹出二次确认弹窗。</color>");
             onControlsClicked?.Invoke();
-            SubSettingsPageHUD.OpenPage(SettingsCategory.Controls);
+            ShowExitConfirmModal();
+        }
+
+        private void EnsureExitConfirmModal(Font font)
+        {
+            Transform modalTr = transform.Find("ExitIslandConfirmDialog");
+            _exitConfirmModalObj = modalTr != null ? modalTr.gameObject : new GameObject("ExitIslandConfirmDialog", typeof(RectTransform), typeof(Image));
+            _exitConfirmModalObj.transform.SetParent(transform, false);
+
+            RectTransform modalRT = _exitConfirmModalObj.GetComponent<RectTransform>();
+            modalRT.anchorMin = Vector2.zero;
+            modalRT.anchorMax = Vector2.one;
+            modalRT.offsetMin = Vector2.zero;
+            modalRT.offsetMax = Vector2.zero;
+
+            Image dimImg = _exitConfirmModalObj.GetComponent<Image>();
+            dimImg.sprite = null;
+            dimImg.color = new Color(0f, 0f, 0f, 0.80f);
+            dimImg.raycastTarget = true;
+
+            Transform cardTr = _exitConfirmModalObj.transform.Find("ConfirmCard");
+            GameObject cardObj = cardTr != null ? cardTr.gameObject : new GameObject("ConfirmCard", typeof(RectTransform), typeof(Image));
+            cardObj.transform.SetParent(_exitConfirmModalObj.transform, false);
+
+            RectTransform cardRT = cardObj.GetComponent<RectTransform>();
+            cardRT.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRT.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRT.pivot = new Vector2(0.5f, 0.5f);
+            cardRT.anchoredPosition = Vector2.zero;
+            cardRT.sizeDelta = new Vector2(660f, 320f);
+
+            Image cardImg = cardObj.GetComponent<Image>();
+            cardImg.sprite = buttonPillSprite != null ? buttonPillSprite : roundedPillSprite;
+            cardImg.type = Image.Type.Sliced;
+            cardImg.color = new Color(0.16f, 0.21f, 0.29f, 1.00f);
+            cardImg.raycastTarget = true;
+
+            Transform titleTr = cardObj.transform.Find("Title");
+            GameObject titleObj = titleTr != null ? titleTr.gameObject : new GameObject("Title", typeof(RectTransform), typeof(Text), typeof(Outline));
+            titleObj.transform.SetParent(cardObj.transform, false);
+            RectTransform titRT = titleObj.GetComponent<RectTransform>();
+            titRT.anchorMin = new Vector2(0f, 0.68f);
+            titRT.anchorMax = new Vector2(1f, 0.95f);
+            titRT.offsetMin = Vector2.zero;
+            titRT.offsetMax = Vector2.zero;
+            Text titTxt = titleObj.GetComponent<Text>();
+            titTxt.font = font;
+            titTxt.fontSize = 36;
+            titTxt.fontStyle = FontStyle.Bold;
+            titTxt.alignment = TextAnchor.MiddleCenter;
+            titTxt.color = new Color(1.0f, 0.42f, 0.42f, 1f);
+            titTxt.text = "退出岛屿";
+            titTxt.raycastTarget = false;
+            Outline titOut = titleObj.GetComponent<Outline>();
+            titOut.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            titOut.effectDistance = new Vector2(1.5f, -1.5f);
+
+            Transform msgTr = cardObj.transform.Find("Message");
+            GameObject msgObj = msgTr != null ? msgTr.gameObject : new GameObject("Message", typeof(RectTransform), typeof(Text), typeof(Outline));
+            msgObj.transform.SetParent(cardObj.transform, false);
+            RectTransform msgRT = msgObj.GetComponent<RectTransform>();
+            msgRT.anchorMin = new Vector2(0.08f, 0.36f);
+            msgRT.anchorMax = new Vector2(0.92f, 0.68f);
+            msgRT.offsetMin = Vector2.zero;
+            msgRT.offsetMax = Vector2.zero;
+            Text msgTxt = msgObj.GetComponent<Text>();
+            msgTxt.font = font;
+            msgTxt.fontSize = 30;
+            msgTxt.fontStyle = FontStyle.Bold;
+            msgTxt.alignment = TextAnchor.MiddleCenter;
+            msgTxt.color = Color.white;
+            msgTxt.text = "真的要退出吗？";
+            msgTxt.raycastTarget = false;
+            Outline msgOut = msgObj.GetComponent<Outline>();
+            msgOut.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            msgOut.effectDistance = new Vector2(1.5f, -1.5f);
+
+            _exitConfirmYesBtn = EnsureConfirmButton(cardObj.transform, "BtnConfirmYes", "是", font,
+                new Color(0.98f, 0.28f, 0.28f, 1.0f), new Vector2(-145f, 34f), new Vector2(236f, 76f));
+            _exitConfirmYesBtn.onClick.RemoveListener(HandleExitIslandConfirmYes);
+            _exitConfirmYesBtn.onClick.AddListener(HandleExitIslandConfirmYes);
+
+            _exitConfirmNoBtn = EnsureConfirmButton(cardObj.transform, "BtnConfirmNo", "否", font,
+                new Color(0.28f, 0.68f, 1.00f, 1.0f), new Vector2(145f, 34f), new Vector2(236f, 76f));
+            _exitConfirmNoBtn.onClick.RemoveListener(HandleExitIslandConfirmNo);
+            _exitConfirmNoBtn.onClick.AddListener(HandleExitIslandConfirmNo);
+
+            int uiLayer = LayerMask.NameToLayer("UI");
+            if (uiLayer >= 0) SetLayerRecursively(_exitConfirmModalObj.transform, uiLayer);
+        }
+
+        private Button EnsureConfirmButton(Transform parent, string name, string label, Font font, Color baseColor, Vector2 pos, Vector2 size)
+        {
+            Transform tr = parent.Find(name);
+            GameObject obj = tr != null ? tr.gameObject : new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            obj.transform.SetParent(parent, false);
+
+            RectTransform rt = obj.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(0.5f, 0f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+
+            Image img = obj.GetComponent<Image>();
+            img.sprite = buttonPillSprite != null ? buttonPillSprite : roundedPillSprite;
+            img.type = Image.Type.Sliced;
+            img.color = baseColor;
+            img.raycastTarget = true;
+
+            Button btn = obj.GetComponent<Button>();
+            btn.targetGraphic = img;
+            ColorBlock cb = btn.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = buttonHoverColor;
+            cb.pressedColor = buttonPressedColor;
+            cb.selectedColor = Color.white;
+            cb.colorMultiplier = 1f;
+            cb.fadeDuration = 0.1f;
+            btn.colors = cb;
+
+            Transform txtTr = obj.transform.Find("Text");
+            GameObject txtObj = txtTr != null ? txtTr.gameObject : new GameObject("Text", typeof(RectTransform), typeof(Text), typeof(Outline));
+            txtObj.transform.SetParent(obj.transform, false);
+            RectTransform txtRT = txtObj.GetComponent<RectTransform>();
+            txtRT.anchorMin = Vector2.zero;
+            txtRT.anchorMax = Vector2.one;
+            txtRT.offsetMin = Vector2.zero;
+            txtRT.offsetMax = Vector2.zero;
+            Text txt = txtObj.GetComponent<Text>();
+            txt.font = font;
+            txt.fontSize = 30;
+            txt.fontStyle = FontStyle.Bold;
+            txt.alignment = TextAnchor.MiddleCenter;
+            txt.color = Color.white;
+            txt.text = label;
+            txt.raycastTarget = false;
+            Outline outline = txtObj.GetComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.90f);
+            outline.effectDistance = new Vector2(1.5f, -1.5f);
+
+            return btn;
+        }
+
+        public void ShowExitConfirmModal()
+        {
+            if (_exitConfirmModalObj == null)
+            {
+                EnsureUIHierarchy();
+            }
+            if (_exitConfirmModalObj != null)
+            {
+                _exitConfirmModalObj.SetActive(true);
+                _exitConfirmModalObj.transform.SetAsLastSibling();
+            }
+        }
+
+        public void HideExitConfirmModal()
+        {
+            if (_exitConfirmModalObj != null)
+            {
+                _exitConfirmModalObj.SetActive(false);
+            }
+        }
+
+        public void HandleExitIslandConfirmYes()
+        {
+            UISoundManager.PlayClick();
+            HideExitConfirmModal();
+            onExitIslandConfirmed?.Invoke();
+
+            Time.timeScale = 1f;
+            string currentScene = SceneManager.GetActiveScene().name;
+            if (!string.Equals(currentScene, "StartMenu", System.StringComparison.OrdinalIgnoreCase))
+            {
+                Debug.Log("<color=#FF8844>[SettingsMenuPanelHUD] 玩家确认退出岛屿，正在返回主菜单 StartMenu...</color>");
+                if (Application.isPlaying)
+                {
+                    SceneTransitionLoader.LoadSceneWithTransition("StartMenu", "正在返回主菜单...");
+                }
+            }
+            else
+            {
+                Debug.Log("<color=#66CCFF>[SettingsMenuPanelHUD] 当前已在主菜单，关闭设置面板。</color>");
+                CloseMenu();
+            }
+        }
+
+        public void HandleExitIslandConfirmNo()
+        {
+            UISoundManager.PlayClick();
+            HideExitConfirmModal();
         }
 
         /// <summary>
@@ -448,6 +662,7 @@ namespace PixelSaur.UI
         /// </summary>
         public void CloseMenu()
         {
+            HideExitConfirmModal();
             if (_animCoroutine != null) StopCoroutine(_animCoroutine);
             if (!gameObject.activeInHierarchy)
             {

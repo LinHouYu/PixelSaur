@@ -47,6 +47,8 @@ namespace PixelSaur.UI
         [SerializeField] private Sprite playersSprite;
         [SerializeField] private Sprite sprintRunSprite;
         [SerializeField] private Sprite sprintLockSprite;
+        [SerializeField] private Sprite eatButtonSprite;
+        [SerializeField] private Sprite drinkButtonSprite;
 
         private RectTransform _canvasRect;
         private RectTransform _rootRect;
@@ -148,6 +150,8 @@ namespace PixelSaur.UI
             if (playersSprite == null) playersSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_players_32x32.png");
             if (sprintRunSprite == null) sprintRunSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_pterosaur_run_32x32.png");
             if (sprintLockSprite == null) sprintLockSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_sprint_lock_32x32.png");
+            if (eatButtonSprite == null) eatButtonSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/btn_eat_128.png");
+            if (drinkButtonSprite == null) drinkButtonSprite = UnityEditor.AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/btn_drink_128.png");
 #endif
             if (sprintLockSprite == null) sprintLockSprite = VirtualJoystick.GetFallbackWhiteLockSprite();
             EnsureProceduralSprites();
@@ -923,6 +927,8 @@ namespace PixelSaur.UI
                 case HudLayoutManager.IdDinoSkill2Button: return skill1Sprite;
                 case HudLayoutManager.IdDialogueButton: return dialogueSprite;
                 case HudLayoutManager.IdFreeLookEyeButton: return eyeSprite;
+                case HudLayoutManager.IdDinoEatButton: return eatButtonSprite;
+                case HudLayoutManager.IdDinoDrinkButton: return drinkButtonSprite;
                 default: return _whiteSprite;
             }
         }

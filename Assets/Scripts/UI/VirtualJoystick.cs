@@ -86,16 +86,50 @@ namespace PixelSaur.UI
         private int _activePointerId = int.MinValue;
         private Canvas _canvas;
         private bool _isAutoRunPendingLock;
+        private bool _standaloneSprintMode;
+        private bool _isStandaloneSprintActive;
+        private Vector2 _lastJoystickInput = Vector2.zero;
         private static Sprite _cachedBaseCircleSprite;
         private static Sprite _cachedKnobCircleSprite;
         private static Sprite _cachedFallbackLockSprite;
 
         public bool IsSprinting { get; private set; }
         public bool IsAutoRunLocked { get; private set; }
+        public bool IsStandaloneSprintActive => _isStandaloneSprintActive;
         public Color SprintActiveColor => sprintActiveColor;
         public RectTransform SprintButtonRect => sprintButton;
         public RectTransform SprintLockButtonRect => sprintLockButton;
         public Image SprintLockBgImage => sprintLockBg;
+
+        /// <summary>
+        /// 独立疾跑按键模式（SETTING_CTRL_STANDALONE_SPRINT）：
+        /// - 开启：隐藏顶部锁定图标，点击疾跑按钮开关持续奔跑；
+        /// - 关闭（默认 PUBG 手游模式）：平时隐藏锁图标，上滑触发奔跑时顶部出现锁，滑至锁松手后锁重叠到奔跑按钮中心位置。
+        /// </summary>
+        public bool StandaloneSprintMode
+        {
+            get => _standaloneSprintMode;
+            set
+            {
+                _standaloneSprintMode = value;
+                if (_standaloneSprintMode)
+                {
+                    IsAutoRunLocked = false;
+                    _isAutoRunPendingLock = false;
+                }
+                else
+                {
+                    _isStandaloneSprintActive = false;
+                    if (_activePointerId == int.MinValue && PlayerInputProxy.Instance != null)
+                    {
+                        PlayerInputProxy.Instance.SetJoystickInput(Vector2.zero);
+                        PlayerInputProxy.Instance.SetSprint(false);
+                    }
+                }
+                SyncSprintButtonInteractability();
+                UpdateSprintButtonVisual(IsSprinting || IsAutoRunLocked || _isStandaloneSprintActive);
+            }
+        }
 
         public bool DynamicJoystick
         {
@@ -123,7 +157,9 @@ namespace PixelSaur.UI
                 {
                     dynamicJoystick = PlayerPrefs.GetInt("SETTING_CTRL_DYNAMIC_JOYSTICK", 0) == 1;
                 }
+                _standaloneSprintMode = PlayerPrefs.GetInt(SubSettingsPageHUD.KeyStandaloneSprintBtn, 0) == 1;
                 UpdateDynamicTouchZone();
+                SyncSprintButtonInteractability();
             }
 
             if (Application.isPlaying && sprintButton != null)
@@ -137,6 +173,24 @@ namespace PixelSaur.UI
         {
             if (!Application.isPlaying) return;
 
+            if (_standaloneSprintMode)
+            {
+                if (_isStandaloneSprintActive)
+                {
+                    IsSprinting = true;
+                    if (PlayerInputProxy.Instance != null)
+                    {
+                        Vector2 dir = (_activePointerId != int.MinValue && _lastJoystickInput.sqrMagnitude > 0.001f)
+                            ? _lastJoystickInput
+                            : Vector2.up;
+                        PlayerInputProxy.Instance.SetJoystickInput(dir);
+                        PlayerInputProxy.Instance.SetSprint(true);
+                    }
+                    UpdateSprintButtonVisual(true);
+                }
+                return;
+            }
+
             if (IsAutoRunLocked)
             {
                 IsSprinting = true;
@@ -147,6 +201,45 @@ namespace PixelSaur.UI
                 }
                 UpdateSprintButtonVisual(true);
             }
+        }
+
+        public void ToggleStandaloneSprint()
+        {
+            if (!_standaloneSprintMode) return;
+            _isStandaloneSprintActive = !_isStandaloneSprintActive;
+            IsSprinting = _isStandaloneSprintActive;
+            UISoundManager.PlayClick();
+
+            if (!_isStandaloneSprintActive && PlayerInputProxy.Instance != null)
+            {
+                if (_activePointerId == int.MinValue)
+                {
+                    PlayerInputProxy.Instance.SetJoystickInput(Vector2.zero);
+                }
+                PlayerInputProxy.Instance.SetSprint(false);
+            }
+            else if (_isStandaloneSprintActive && PlayerInputProxy.Instance != null)
+            {
+                Vector2 dir = (_activePointerId != int.MinValue && _lastJoystickInput.sqrMagnitude > 0.001f)
+                    ? _lastJoystickInput
+                    : Vector2.up;
+                PlayerInputProxy.Instance.SetJoystickInput(dir);
+                PlayerInputProxy.Instance.SetSprint(true);
+            }
+
+            UpdateSprintButtonVisual(_isStandaloneSprintActive);
+        }
+
+        private void SyncSprintButtonInteractability()
+        {
+            if (sprintButton == null) return;
+            if (sprintButtonBg != null)
+            {
+                sprintButtonBg.raycastTarget = _standaloneSprintMode;
+            }
+            var clickProxy = sprintButton.GetComponent<StandaloneSprintButtonProxy>();
+            if (clickProxy == null) clickProxy = sprintButton.gameObject.AddComponent<StandaloneSprintButtonProxy>();
+            clickProxy.joystick = this;
         }
 
         private void OnEnable()
@@ -222,8 +315,12 @@ namespace PixelSaur.UI
             if (sprintButtonBg == null) sprintButtonBg = sprintObj.AddComponent<Image>();
             if (_cachedBaseCircleSprite == null) _cachedBaseCircleSprite = CreateAntiAliasedCircleSprite(256, true);
             sprintButtonBg.sprite = _cachedBaseCircleSprite;
-            sprintButtonBg.color = (IsSprinting || IsAutoRunLocked) ? sprintActiveColor : sprintNormalColor;
-            sprintButtonBg.raycastTarget = false;
+            sprintButtonBg.color = (IsSprinting || IsAutoRunLocked || _isStandaloneSprintActive) ? sprintActiveColor : sprintNormalColor;
+            sprintButtonBg.raycastTarget = _standaloneSprintMode;
+
+            var clickProxy = sprintObj.GetComponent<StandaloneSprintButtonProxy>();
+            if (clickProxy == null) clickProxy = sprintObj.AddComponent<StandaloneSprintButtonProxy>();
+            clickProxy.joystick = this;
 
             float sprintIconDim = Mathf.Clamp(sprintButton.sizeDelta.x * 0.48f, 24f, 110f);
             Transform iconTr = sprintObj.transform.Find("Icon");
@@ -289,7 +386,6 @@ namespace PixelSaur.UI
             sprintLockIcon.preserveAspect = true;
             sprintLockIcon.raycastTarget = false;
 
-            sprintLockButton.gameObject.SetActive(true);
             UpdateSprintLockVisual(_isAutoRunPendingLock || IsAutoRunLocked);
         }
 
@@ -372,6 +468,9 @@ namespace PixelSaur.UI
             }
             if (sprintButtonIcon != null)
             {
+                // PUBG 手游风格：锁定奔跑时锁图标直接叠在奔跑按钮正中，隐藏底层小恐龙避免重影
+                bool hideUnderLock = Application.isPlaying && !_standaloneSprintMode && IsAutoRunLocked;
+                sprintButtonIcon.enabled = !hideUnderLock;
                 sprintButtonIcon.color = highlighted ? new Color(0.12f, 0.12f, 0.12f, 1f) : new Color(1f, 1f, 1f, 0.78f);
             }
             UpdateSprintLockVisual(_isAutoRunPendingLock || IsAutoRunLocked);
@@ -379,16 +478,50 @@ namespace PixelSaur.UI
 
         private void UpdateSprintLockVisual(bool locked)
         {
-            if (sprintLockButton != null && !sprintLockButton.gameObject.activeSelf)
+            if (sprintLockButton == null) return;
+
+            if (Application.isPlaying)
             {
-                sprintLockButton.gameObject.SetActive(true);
+                if (_standaloneSprintMode)
+                {
+                    // 独立疾跑按键开启：完全隐藏奔跑锁图标
+                    sprintLockButton.anchoredPosition = new Vector2(0f, sprintLockYOffset);
+                    if (sprintLockButton.gameObject.activeSelf) sprintLockButton.gameObject.SetActive(false);
+                    return;
+                }
+
+                // PUBG 手游模式：
+                // 1. 平时/普通行走：隐藏锁图标不遮挡视野；
+                // 2. 滑入奔跑区触发奔跑：顶部显示锁图标（位于 SprintButton 正上方 sprintLockYOffset）；
+                // 3. 滑到锁并松手进入锁定状态：锁图标直接落在 SprintButton 同位置（Vector2.zero）并高亮！
+                bool shouldShowLock = IsSprinting || _isAutoRunPendingLock || IsAutoRunLocked;
+                if (sprintLockButton.gameObject.activeSelf != shouldShowLock)
+                {
+                    sprintLockButton.gameObject.SetActive(shouldShowLock);
+                }
+
+                if (IsAutoRunLocked)
+                {
+                    sprintLockButton.anchoredPosition = Vector2.zero;
+                }
+                else
+                {
+                    sprintLockButton.anchoredPosition = new Vector2(0f, sprintLockYOffset);
+                }
             }
+            else
+            {
+                // 编辑器模式下默认隐藏以保持视野清爽（布局编辑器中独立预览仍可调整）
+                sprintLockButton.anchoredPosition = new Vector2(0f, sprintLockYOffset);
+                if (sprintLockButton.gameObject.activeSelf) sprintLockButton.gameObject.SetActive(false);
+            }
+
             if (sprintLockBg != null)
             {
                 if (_cachedBaseCircleSprite == null) _cachedBaseCircleSprite = CreateAntiAliasedCircleSprite(256, true);
                 if (_cachedKnobCircleSprite == null) _cachedKnobCircleSprite = CreateAntiAliasedCircleSprite(128, false);
                 sprintLockBg.sprite = locked ? _cachedKnobCircleSprite : _cachedBaseCircleSprite;
-                sprintLockBg.color = locked ? lockActiveColor : lockNormalColor;
+                sprintLockBg.color = locked ? new Color(lockActiveColor.r, lockActiveColor.g, lockActiveColor.b, 1.0f) : lockNormalColor;
             }
             if (sprintLockIcon != null)
             {
@@ -582,7 +715,12 @@ namespace PixelSaur.UI
         /// </summary>
         private bool IsPointerOnSprintLockButton(Vector2 joystickLocalPos)
         {
-            if (background == null || sprintLockButton == null || !sprintLockButton.gameObject.activeInHierarchy)
+            if (_standaloneSprintMode || background == null || sprintLockButton == null)
+            {
+                return false;
+            }
+            // PUBG 模式：必须先触发疾跑使锁图标显示（或当前已在待锁定状态），才允许进一步滑至锁图标锁定
+            if (!sprintLockButton.gameObject.activeInHierarchy && !IsSprinting && !_isAutoRunPendingLock)
             {
                 return false;
             }
@@ -646,12 +784,33 @@ namespace PixelSaur.UI
             {
                 normalizedInput = Vector2.zero;
             }
+            _lastJoystickInput = normalizedInput;
+
+            // 独立疾跑按键开启时：摇杆仅负责方向移动，疾跑完全由点击 SprintButton 开关控制
+            if (_standaloneSprintMode)
+            {
+                _isAutoRunPendingLock = false;
+                IsAutoRunLocked = false;
+                IsSprinting = _isStandaloneSprintActive;
+                if (handle != null) handle.anchoredPosition = clampedPos;
+                UpdateSprintButtonVisual(_isStandaloneSprintActive);
+
+                if (PlayerInputProxy.Instance != null)
+                {
+                    Vector2 outInput = (_isStandaloneSprintActive && normalizedInput.sqrMagnitude < 0.001f)
+                        ? Vector2.up
+                        : normalizedInput;
+                    PlayerInputProxy.Instance.SetJoystickInput(outInput);
+                    PlayerInputProxy.Instance.SetSprint(_isStandaloneSprintActive);
+                }
+                return;
+            }
 
             // 1. 正上方扇形角度判定（左右各偏 sprintAngleLimit）
             float angleFromUp = position.sqrMagnitude > 0.001f ? Vector2.Angle(Vector2.up, position) : 180f;
             bool inSprintCone = normalizedInput.sqrMagnitude > 0.001f && angleFromUp <= sprintAngleLimit;
 
-            // 2. 必须滑到 SprintLockButton 才锁定；滑到 SprintButton 高度/圆内才疾跑；其余在摇杆内拖动仅普通行走不耗水
+            // 2. 必须先触发疾跑看到锁，再滑到 SprintLockButton 才锁定；滑到 SprintButton 高度/圆内才疾跑；其余在摇杆内拖动仅普通行走不耗水
             bool onLockButton = IsPointerOnSprintLockButton(position);
             bool inSprintZone = !onLockButton && IsPointerInSprintZone(position, inSprintCone);
 
@@ -667,20 +826,20 @@ namespace PixelSaur.UI
             }
             else if (inSprintZone)
             {
-                // 滑到 SprintButton 高度/区域内：进入疾跑，不触发自动锁定
+                // 滑到 SprintButton 高度/区域内：进入疾跑并弹出顶部锁图标，不触发自动锁定
                 IsSprinting = true;
                 _isAutoRunPendingLock = false;
                 if (handle != null) handle.anchoredPosition = clampedPos;
             }
             else
             {
-                // 普通行走：不疾跑，不额外消耗水分
+                // 普通行走：不疾跑，隐藏顶部锁图标，不额外消耗水分
                 IsSprinting = false;
                 _isAutoRunPendingLock = false;
                 if (handle != null) handle.anchoredPosition = clampedPos;
             }
 
-            // 3. 疾跑按钮与锁按钮分别更新视觉反馈（锁按钮仅在进入锁定区/已锁定时变色高亮）
+            // 3. 疾跑按钮与锁按钮分别更新视觉反馈
             UpdateSprintButtonVisual(IsSprinting || _isAutoRunPendingLock || IsAutoRunLocked);
 
             if (PlayerInputProxy.Instance != null)
@@ -694,10 +853,27 @@ namespace PixelSaur.UI
         {
             if (_activePointerId != int.MinValue && eventData.pointerId != _activePointerId) return;
             _activePointerId = int.MinValue;
+            _lastJoystickInput = Vector2.zero;
+
+            if (_standaloneSprintMode)
+            {
+                if (handle != null) handle.anchoredPosition = Vector2.zero;
+                if (dynamicJoystick && background != null) background.anchoredPosition = _defaultBackgroundPosition;
+
+                IsSprinting = _isStandaloneSprintActive;
+                UpdateSprintButtonVisual(_isStandaloneSprintActive);
+
+                if (PlayerInputProxy.Instance != null)
+                {
+                    PlayerInputProxy.Instance.SetJoystickInput(_isStandaloneSprintActive ? Vector2.up : Vector2.zero);
+                    PlayerInputProxy.Instance.SetSprint(_isStandaloneSprintActive);
+                }
+                return;
+            }
 
             if (_isAutoRunPendingLock)
             {
-                // 松手触发自动奔跑锁定：保持持续疾跑向前移动，摇杆旋钮停在顶部外缘不遮挡疾跑/锁按钮
+                // 松手触发自动奔跑锁定：保持持续疾跑向前移动，锁图标直接移动到 SprintButton 同位置并高亮（PUBG 手游风格）
                 _isAutoRunPendingLock = false;
                 IsAutoRunLocked = true;
                 IsSprinting = true;
@@ -819,6 +995,22 @@ namespace PixelSaur.UI
             if (RectTransformUtility.ScreenPointToWorldPointInRectangle(background, screenPosition, cam, out Vector3 worldPos))
             {
                 background.position = worldPos;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 独立疾跑按钮单击代理（开启 SETTING_CTRL_STANDALONE_SPRINT 后，点击疾跑按钮开关持续奔跑）
+    /// </summary>
+    public class StandaloneSprintButtonProxy : MonoBehaviour, IPointerClickHandler
+    {
+        public VirtualJoystick joystick;
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (joystick != null)
+            {
+                joystick.ToggleStandaloneSprint();
             }
         }
     }

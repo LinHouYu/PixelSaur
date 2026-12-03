@@ -187,8 +187,10 @@ namespace PixelSaur.UI
             transform.localScale = _originalScale;
             if (_bgImage != null) _bgImage.color = normalColor;
 
-            // 鑻ユ湰娆℃寜鍘嬫槸闀挎寜涓旀鍦ㄥ枬姘存垨杩涢锛屾澗鎵嬩粎浣滀负鎵撴柇閫€鍑猴紝涓嶈Е鍙戞挄鍜敾鍑?
-            if (wasHoldingAction || pressDuration >= 0.4f)
+            bool standaloneEatDrink = DinoInteractionController.Instance != null && DinoInteractionController.Instance.StandaloneEatDrinkMode;
+
+            // 若开启独立吃肉/喝水按键模式，攻击键不再因长按屏蔽攻击；否则长按用于进食/喝水不触发撕咬
+            if (!standaloneEatDrink && (wasHoldingAction || pressDuration >= 0.4f))
             {
                 return;
             }
