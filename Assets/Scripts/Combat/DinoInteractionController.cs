@@ -31,8 +31,12 @@ namespace PixelSaur.Combat
         [Tooltip("水面绝对高度（参考 WaterSurface Y 轴）")]
         [SerializeField] private float waterLevelY = 0.038f;
 
-        [Tooltip("涉水或贴近水面的判定高度阈值（米）")]
+        [Tooltip("涉水或贴近水面的判定高度阈值（米，旧版兼容字段）")]
         [SerializeField] private float waterContactTolerance = 0.45f;
+
+        [Tooltip("脚底接触/涉水判定容差（米，基于 CharacterController.bounds.min.y，与恐龙进化体型缩放无关）")]
+        [Range(0.005f, 0.25f)]
+        [SerializeField] private float feetWaterTolerance = 0.025f;
 
         [Header("饮水速率配置")]
         [Tooltip("饮水恢复间隔（秒）")]
@@ -47,6 +51,7 @@ namespace PixelSaur.Combat
         [SerializeField] private float actionTimer = 0f;
 
         private PlayerController _playerController;
+        private CharacterController _characterController;
         private DinoAttackIndicator _indicator;
 
         public static DinoInteractionController Instance { get; private set; }
@@ -77,6 +82,7 @@ namespace PixelSaur.Combat
         {
             Instance = this;
             _playerController = GetComponent<PlayerController>();
+            _characterController = GetComponent<CharacterController>();
             _indicator = GetComponentInChildren<DinoAttackIndicator>();
 
             Screen.autorotateToPortrait = false;
@@ -92,18 +98,56 @@ namespace PixelSaur.Combat
         private void Update()
         {
             if (_playerController == null) _playerController = GetComponent<PlayerController>();
+            if (_characterController == null) _characterController = GetComponent<CharacterController>();
             if (_indicator == null) _indicator = GetComponentInChildren<DinoAttackIndicator>();
 
             DetectSurroundingsAndUpdateIndicator();
             HandleInteractionLogic();
         }
 
+        /// <summary>
+        /// 获取恐龙真实脚底世界 Y 坐标（在 1.0x / 1.5x / 2.2x / 3.5x 所有进化体型下保持一致）
+        /// </summary>
+        private float GetPlayerFeetY()
+        {
+            if (_characterController != null)
+            {
+                return _characterController.bounds.min.y;
+            }
+            return transform.position.y - Mathf.Abs(transform.lossyScale.y);
+        }
+
+        /// <summary>
+        /// 基于真实脚底高度判定是否涉水/处于可饮水水域（修复进化长大后因中心高度抬升导致无法喝水的 BUG）
+        /// </summary>
+        public bool IsPlayerInDrinkableWater()
+        {
+            float effectiveWaterY = WaterRippleManager.Instance != null
+                ? WaterRippleManager.Instance.WaterLevel
+                : waterLevelY;
+            return GetPlayerFeetY() <= effectiveWaterY + feetWaterTolerance;
+        }
+
+        private Vector3 GetInteractionCenter()
+        {
+            // 以脚底上方 0.65m 作为球心，避免完全体 3.5x 角色中心离地过高导致够不到地面猎物尸体
+            return new Vector3(transform.position.x, GetPlayerFeetY() + 0.65f, transform.position.z);
+        }
+
+        private float GetScaledInteractionRadius(float baseRadius)
+        {
+            float scaleMult = DinoEvolutionController.Instance != null
+                ? Mathf.Max(1f, DinoEvolutionController.Instance.CurrentScaleMultiplier)
+                : 1f;
+            return baseRadius * (1f + (scaleMult - 1f) * 0.45f);
+        }
+
         private void DetectSurroundingsAndUpdateIndicator()
         {
             if (_indicator == null) return;
 
-            float radius = _indicator.AttackRadius;
-            Vector3 center = transform.position;
+            float radius = GetScaledInteractionRadius(_indicator.AttackRadius);
+            Vector3 center = GetInteractionCenter();
 
             Collider[] hits = Physics.OverlapSphere(center, radius);
 
@@ -135,8 +179,8 @@ namespace PixelSaur.Combat
                 }
             }
 
-            // 检测是否近水
-            bool isNearWater = (transform.position.y <= waterLevelY + waterContactTolerance);
+            // 基于脚底真实高度检测是否近水/涉水（适配全部进化阶段）
+            bool isNearWater = IsPlayerInDrinkableWater();
 
             // 变色优先级：
             // 1. 存活敌人/猎物 -> 红色
@@ -178,8 +222,9 @@ namespace PixelSaur.Combat
             }
 
             // 2. 检测当前可交互的目标
-            float radius = _indicator != null ? _indicator.AttackRadius : 1.85f;
-            Vector3 center = transform.position;
+            float baseRadius = _indicator != null ? _indicator.AttackRadius : 1.85f;
+            float radius = GetScaledInteractionRadius(baseRadius);
+            Vector3 center = GetInteractionCenter();
 
             GreenPreyCapsule ediblePrey = null;
             Collider[] hits = Physics.OverlapSphere(center, radius);
@@ -193,7 +238,7 @@ namespace PixelSaur.Combat
                 }
             }
 
-            bool isNearWater = (transform.position.y <= waterLevelY + waterContactTolerance);
+            bool isNearWater = IsPlayerInDrinkableWater();
             // 解除饱食度满 100 时无法进食的限制：只要附近有可食用猎物即可继续进食获取进化成长值
             CanEatPrey = ediblePrey != null;
             CanDrinkWater = isNearWater && (PlayerStatusUI.Instance == null || PlayerStatusUI.Instance.Thirst < 100f);

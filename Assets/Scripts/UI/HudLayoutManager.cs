@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -68,6 +69,8 @@ namespace PixelSaur.UI
     public static class HudLayoutManager
     {
         public const string PrefsKey = "PIXELSAUR_HUD_LAYOUT_V1";
+        private const string LegacyEyeMigrationKey = "PIXELSAUR_HUD_MIGRATED_EYE_V2";
+        private static string BackupFilePath => Path.Combine(Application.persistentDataPath, "hud_layout_v1.json");
 
         public const string IdVirtualJoystick = "VirtualJoystick";
         public const string IdDialogueButton = "DialogueButton";
@@ -307,10 +310,35 @@ namespace PixelSaur.UI
         {
             var result = GetDefaultLayout();
             string raw = PlayerPrefs.GetString(PrefsKey, string.Empty);
+
+            // 双重持久化兜底：若 PlayerPrefs 为空则尝试从 persistentDataPath 恢复，防止覆盖更新或异常强退丢布局
+            if (string.IsNullOrEmpty(raw))
+            {
+                try
+                {
+                    if (File.Exists(BackupFilePath))
+                    {
+                        raw = File.ReadAllText(BackupFilePath);
+                        if (!string.IsNullOrEmpty(raw))
+                        {
+                            PlayerPrefs.SetString(PrefsKey, raw);
+                            PlayerPrefs.Save();
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning($"[HudLayoutManager] 读取本地布局备份失败: {ex.Message}");
+                }
+            }
+
             if (string.IsNullOrEmpty(raw))
             {
                 return result;
             }
+
+            bool needLegacyEyeMigration = PlayerPrefs.GetInt(LegacyEyeMigrationKey, 0) == 0;
+            bool migratedAny = false;
 
             try
             {
@@ -320,10 +348,13 @@ namespace PixelSaur.UI
                     foreach (var item in payload.items)
                     {
                         if (item == null || !MetaById.TryGetValue(item.id, out var meta)) continue;
-                        // 兼容旧版左上角或旧版 220 小地图下的 FreeLookEyeButton 默认坐标，自动迁移到新版 290 小地图左下默认位
-                        if (item.id == IdFreeLookEyeButton && (item.posX > 0f || (Mathf.Abs(item.posX - (-204f)) < 1f && Mathf.Abs(item.posY - (-294f)) < 1f))) continue;
-                        // 兼容旧版 64x64 默认锁按钮配置，自动升级至与 SprintButton 匹配的新版 92x92 / Y=116
-                        if (item.id == IdSprintLockButton && Mathf.Abs(item.width - 64f) < 1f && Mathf.Abs(item.posY - 102f) < 1f) continue;
+                        // 仅一次性迁移早期左上角锚点遗留的正数 X 坐标（防止锚点改为右上角后小眼睛跑出屏幕外），
+                        // 之后严格保留玩家自己保存的每一个按钮坐标与尺寸，绝不在版本更新时重置
+                        if (needLegacyEyeMigration && item.id == IdFreeLookEyeButton && item.posX > 0f)
+                        {
+                            migratedAny = true;
+                            continue;
+                        }
                         result[item.id] = new HudElementLayoutData
                         {
                             id = item.id,
@@ -338,6 +369,13 @@ namespace PixelSaur.UI
             catch (Exception ex)
             {
                 Debug.LogWarning($"[HudLayoutManager] 读取布局配置失败，回退默认布局: {ex.Message}");
+            }
+
+            if (needLegacyEyeMigration)
+            {
+                PlayerPrefs.SetInt(LegacyEyeMigrationKey, 1);
+                if (migratedAny) SaveLayout(result);
+                else PlayerPrefs.Save();
             }
 
             return result;
@@ -364,7 +402,18 @@ namespace PixelSaur.UI
 
             string json = JsonUtility.ToJson(payload);
             PlayerPrefs.SetString(PrefsKey, json);
+            PlayerPrefs.SetInt(LegacyEyeMigrationKey, 1);
             PlayerPrefs.Save();
+
+            try
+            {
+                File.WriteAllText(BackupFilePath, json);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[HudLayoutManager] 写入本地布局备份失败: {ex.Message}");
+            }
+
             ApplyLayoutToGameHud(layout);
         }
 
