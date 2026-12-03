@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -5,8 +6,8 @@ namespace PixelSaur.UI
 {
     /// <summary>
     /// 开始场景大厅主控制器：
-    /// 管理顶部状态栏占位（头像/货币/齿轮设置）、【开始游戏】加载跳转至 3D 岛屿场景（Game），
-    /// 并通过 UIPanelManager 控制任务系统、功能弹窗与设置面板的层级遮挡与开关。
+    /// 管理左上货币栏（化石币 / 琥珀）+ 账号等级 + 好友系统、右侧 5 按钮主动作面板（含恐龙训练）、
+    /// 左下可收起杂项工具抽屉（设置 / 公告 / 图鉴 / 布局编辑），以及 3D 恐龙展示与子弹窗层级管理。
     /// </summary>
     public class StartMenuController : MonoBehaviour
     {
@@ -23,8 +24,19 @@ namespace PixelSaur.UI
         [SerializeField] private Button questButton;
         [SerializeField] private Button inventoryButton;
         [SerializeField] private Button shopButton;
+        [SerializeField] private Button trainingButton;
+        [SerializeField] private Button hudLayoutButton;
         [SerializeField] private Button friendsButton;
         [SerializeField] private Text friendsButtonLabel;
+
+        [Header("左下角可收纳杂项抽屉")]
+        [SerializeField] private RectTransform miscDrawerRect;
+        [SerializeField] private Button miscDrawerToggleButton;
+        [SerializeField] private Text miscDrawerToggleText;
+        [SerializeField] private GameObject miscDrawerItemsGroup;
+        [SerializeField] private float miscDrawerCollapsedWidth = 108f;
+        [SerializeField] private float miscDrawerExpandedWidth = 568f;
+        [SerializeField] private float miscDrawerAnimDuration = 0.22f;
 
         [Header("货币文本引用")]
         [SerializeField] private Text goldAmountText;
@@ -43,6 +55,11 @@ namespace PixelSaur.UI
 
         [Header("同步设置菜单引用")]
         [SerializeField] private SettingsMenuPanelHUD settingsMenuPanel;
+
+        private bool _isMiscDrawerExpanded;
+        private Coroutine _drawerAnimCoroutine;
+
+        public bool IsMiscDrawerExpanded => _isMiscDrawerExpanded;
 
         private void Awake()
         {
@@ -65,6 +82,7 @@ namespace PixelSaur.UI
             RefreshCurrencyLabels();
             RefreshFriendBadge();
             InventoryPanelHUD.SyncLobbyDinoPreview();
+            SetMiscDrawerState(false, immediate: true);
         }
 
         private void OnDisable()
@@ -169,6 +187,21 @@ namespace PixelSaur.UI
                 shopButton.onClick.RemoveListener(HandleOpenShop);
                 shopButton.onClick.AddListener(HandleOpenShop);
             }
+            if (trainingButton != null)
+            {
+                trainingButton.onClick.RemoveListener(HandleOpenTraining);
+                trainingButton.onClick.AddListener(HandleOpenTraining);
+            }
+            if (hudLayoutButton != null)
+            {
+                hudLayoutButton.onClick.RemoveListener(HandleOpenHudLayoutEditor);
+                hudLayoutButton.onClick.AddListener(HandleOpenHudLayoutEditor);
+            }
+            if (miscDrawerToggleButton != null)
+            {
+                miscDrawerToggleButton.onClick.RemoveListener(ToggleMiscDrawer);
+                miscDrawerToggleButton.onClick.AddListener(ToggleMiscDrawer);
+            }
             if (friendsButton != null)
             {
                 friendsButton.onClick.RemoveListener(HandleOpenFriends);
@@ -193,6 +226,9 @@ namespace PixelSaur.UI
             if (questButton != null) questButton.onClick.RemoveListener(HandleOpenQuests);
             if (inventoryButton != null) inventoryButton.onClick.RemoveListener(HandleOpenInventory);
             if (shopButton != null) shopButton.onClick.RemoveListener(HandleOpenShop);
+            if (trainingButton != null) trainingButton.onClick.RemoveListener(HandleOpenTraining);
+            if (hudLayoutButton != null) hudLayoutButton.onClick.RemoveListener(HandleOpenHudLayoutEditor);
+            if (miscDrawerToggleButton != null) miscDrawerToggleButton.onClick.RemoveListener(ToggleMiscDrawer);
             if (friendsButton != null) friendsButton.onClick.RemoveListener(HandleOpenFriends);
             if (infoModalCloseButton != null) infoModalCloseButton.onClick.RemoveListener(HandleCloseInfoModal);
         }
@@ -272,7 +308,83 @@ namespace PixelSaur.UI
 
         private void HandleOpenCurrencyHint()
         {
-            ShowInfoModal("资源货币栏", $"恐龙化石：{QuestManager.Gold:N0}\n远古琥珀：{QuestManager.Amber:N0}\n说明：可在【恐龙商店】一次性购买恐龙与皮肤并自动写入游戏仓库，也可点击【充值测试】补充货币。");
+            ShowInfoModal("资源货币栏", $"化石币：{QuestManager.Gold:N0}\n琥珀：{QuestManager.Amber:N0}\n说明：可在【恐龙商店】一次性购买恐龙与皮肤并自动写入游戏仓库，也可点击【充值测试】补充货币。");
+        }
+
+        private void HandleOpenTraining()
+        {
+            ShowInfoModal("恐龙训练 (UP)", "当前角色：霸王龙 (T-Rex)\n训练项目：攻击力强化 / 移动敏捷 / 生存耐力（即将开放）\n提示：进入 3D 岛屿进食猎物即可体验 4 阶段恐龙进化与 3.5 倍完全体成长！");
+        }
+
+        private void HandleOpenHudLayoutEditor()
+        {
+            HudLayoutEditorHUD.OpenGlobalEditor();
+        }
+
+        public void ToggleMiscDrawer()
+        {
+            UISoundManager.PlayClick();
+            SetMiscDrawerState(!_isMiscDrawerExpanded, immediate: false);
+        }
+
+        public void SetMiscDrawerState(bool expanded, bool immediate)
+        {
+            _isMiscDrawerExpanded = expanded;
+            if (miscDrawerToggleText != null)
+            {
+                miscDrawerToggleText.text = expanded ? "◀" : "设置 ▶";
+            }
+
+            if (miscDrawerRect == null)
+            {
+                if (miscDrawerItemsGroup != null) miscDrawerItemsGroup.SetActive(expanded);
+                return;
+            }
+
+            float targetW = expanded ? miscDrawerExpandedWidth : miscDrawerCollapsedWidth;
+            if (immediate || !Application.isPlaying)
+            {
+                if (_drawerAnimCoroutine != null)
+                {
+                    StopCoroutine(_drawerAnimCoroutine);
+                    _drawerAnimCoroutine = null;
+                }
+                miscDrawerRect.sizeDelta = new Vector2(targetW, miscDrawerRect.sizeDelta.y);
+                if (miscDrawerItemsGroup != null) miscDrawerItemsGroup.SetActive(expanded);
+                return;
+            }
+
+            if (_drawerAnimCoroutine != null) StopCoroutine(_drawerAnimCoroutine);
+            _drawerAnimCoroutine = StartCoroutine(AnimateMiscDrawerRoutine(expanded, targetW));
+        }
+
+        private IEnumerator AnimateMiscDrawerRoutine(bool expanded, float targetW)
+        {
+            if (expanded && miscDrawerItemsGroup != null)
+            {
+                miscDrawerItemsGroup.SetActive(true);
+            }
+
+            float startW = miscDrawerRect.sizeDelta.x;
+            float h = miscDrawerRect.sizeDelta.y;
+            float dur = Mathf.Max(0.08f, miscDrawerAnimDuration);
+            float t = 0f;
+
+            while (t < dur)
+            {
+                t += Time.unscaledDeltaTime;
+                float u = Mathf.Clamp01(t / dur);
+                float ease = 1f - Mathf.Pow(1f - u, 3f);
+                miscDrawerRect.sizeDelta = new Vector2(Mathf.Lerp(startW, targetW, ease), h);
+                yield return null;
+            }
+
+            miscDrawerRect.sizeDelta = new Vector2(targetW, h);
+            if (!expanded && miscDrawerItemsGroup != null)
+            {
+                miscDrawerItemsGroup.SetActive(false);
+            }
+            _drawerAnimCoroutine = null;
         }
 
         private void HandleOpenCodex()

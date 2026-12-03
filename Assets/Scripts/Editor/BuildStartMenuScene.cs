@@ -135,6 +135,34 @@ namespace PixelSaur.Editor
             return $"OK: StartSaved={savedStart}, HasGrassWaterIsland=True, BuildScenes=2";
         }
 
+        [MenuItem("PixelSaur/仅重建 StartMenu 大厅排版（保留原风格，不触碰 Game 场景）")]
+        public static string RebuildStartMenuLayoutOnly()
+        {
+            EnsureUiAssetImports();
+            Scene startScene = EditorSceneManager.OpenScene(StartScenePath, OpenSceneMode.Single);
+
+            // 确保 3D 展示霸王龙挂载 360° 自由旋转组件
+            GameObject dinoShowcase = GameObject.Find("LobbyTRexPreview");
+            if (dinoShowcase != null && dinoShowcase.GetComponent<LobbyDinoTurntable>() == null)
+            {
+                dinoShowcase.AddComponent<LobbyDinoTurntable>();
+                EditorUtility.SetDirty(dinoShowcase);
+            }
+
+            // 清理旧 StartMenu_Canvas 并按新排版重建（保持原 UI 风格与配色）
+            GameObject oldCanvas = GameObject.Find("StartMenu_Canvas");
+            if (oldCanvas != null)
+            {
+                Object.DestroyImmediate(oldCanvas);
+            }
+
+            BuildStartMenuCanvas(startScene);
+            EditorSceneManager.MarkSceneDirty(startScene);
+            bool saved = EditorSceneManager.SaveScene(startScene, StartScenePath);
+            AssetDatabase.SaveAssets();
+            return $"OK: RebuildStartMenuLayoutOnly saved={saved}, turntableAttached={dinoShowcase != null && dinoShowcase.GetComponent<LobbyDinoTurntable>() != null}";
+        }
+
         private static GameObject BuildEnvironmentFromGameScene(Scene gameScene, Scene startScene)
         {
             string[] envNames =
@@ -211,6 +239,11 @@ namespace PixelSaur.Editor
                     for (int i = 0; i < mats.Length; i++) mats[i] = healthyMat;
                     r.sharedMaterials = mats;
                 }
+            }
+
+            if (dinoInst.GetComponent<LobbyDinoTurntable>() == null)
+            {
+                dinoInst.AddComponent<LobbyDinoTurntable>();
             }
 
             return dinoInst;
@@ -322,7 +355,9 @@ namespace PixelSaur.Editor
                 "Assets/Textures/UI/skill3.png",
                 "Assets/Textures/UI/skill4.png",
                 "Assets/Textures/UI/skill5.png",
-                "Assets/Textures/UI/eyes.png"
+                "Assets/Textures/UI/eyes.png",
+                "Assets/Textures/UI/coin.png",
+                "Assets/Textures/UI/Gem.png"
             };
             foreach (string spPath in skillPaths)
             {
@@ -392,6 +427,8 @@ namespace PixelSaur.Editor
             Sprite gearSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_gear_32x32.png");
             Sprite dinoSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_dino_sneak_32x32.png");
             Sprite playersSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_players_32x32.png");
+            Sprite coinSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/coin.png");
+            Sprite gemSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/Gem.png");
             Sprite foodSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_food_8x8.png");
             Sprite waterSprite = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_water_8x8.png");
 
@@ -420,24 +457,35 @@ namespace PixelSaur.Editor
             ResponsiveCanvasAdapter adapter = canvasGo.GetComponent<ResponsiveCanvasAdapter>();
             adapter.Configure(scaler, safeRT);
 
-            // 1. 顶部状态栏占位（左头像 + 右货币/齿轮）
+            // =========================================================================
+            // 1. 左上组合区（保持 PixelSaur 原深灰蓝倒角风格，按 HTML MVP 重排）：
+            //    第一行：[化石币 coin.png] [琥珀 Gem.png] + 右侧紧邻 [账号等级卡片]
+            //    第二行：货币栏正下方 [查找好友]（无特价卡片）
+            // =========================================================================
             GameObject topBar = new GameObject("TopStatusBar", typeof(RectTransform));
             topBar.transform.SetParent(safeRT, false);
             RectTransform topRT = topBar.GetComponent<RectTransform>();
             topRT.anchorMin = new Vector2(0f, 1f);
-            topRT.anchorMax = new Vector2(1f, 1f);
-            topRT.pivot = new Vector2(0.5f, 1f);
-            topRT.anchoredPosition = new Vector2(0f, -20f);
-            topRT.sizeDelta = new Vector2(-56f, 82f);
+            topRT.anchorMax = new Vector2(0f, 1f);
+            topRT.pivot = new Vector2(0f, 1f);
+            topRT.anchoredPosition = new Vector2(28f, -20f);
+            topRT.sizeDelta = new Vector2(836f, 166f);
 
-            // 1.1 左上角头像占位栏
+            // 1.1 左上货币栏：化石币 (coin.png) + 琥珀 (Gem.png)
+            Button goldAddBtn = CreateCurrencyChipLeft(topBar.transform, "GoldCurrencyPlaceholder", pillSprite,
+                coinSprite != null ? coinSprite : foodSprite, "1,280", new Vector2(0f, 0f));
+
+            Button amberAddBtn = CreateCurrencyChipLeft(topBar.transform, "AmberCurrencyPlaceholder", pillSprite,
+                gemSprite != null ? gemSprite : waterSprite, "60", new Vector2(232f, 0f));
+
+            // 1.2 账号等级卡片（紧接在化石币与琥珀右侧）
             GameObject profileGo = CreatePillCard(topBar.transform, "ProfilePlaceholder", pillSprite, new Color(0.10f, 0.14f, 0.20f, 0.90f));
             RectTransform profRT = profileGo.GetComponent<RectTransform>();
-            profRT.anchorMin = new Vector2(0f, 0.5f);
-            profRT.anchorMax = new Vector2(0f, 0.5f);
-            profRT.pivot = new Vector2(0f, 0.5f);
-            profRT.anchoredPosition = Vector2.zero;
-            profRT.sizeDelta = new Vector2(360f, 78f);
+            profRT.anchorMin = new Vector2(0f, 1f);
+            profRT.anchorMax = new Vector2(0f, 1f);
+            profRT.pivot = new Vector2(0f, 1f);
+            profRT.anchoredPosition = new Vector2(468f, 0f);
+            profRT.sizeDelta = new Vector2(336f, 74f);
             Button profileBtn = profileGo.AddComponent<Button>();
 
             GameObject avatarGo = new GameObject("AvatarIcon", typeof(RectTransform), typeof(Image));
@@ -446,19 +494,19 @@ namespace PixelSaur.Editor
             avRT.anchorMin = new Vector2(0f, 0.5f);
             avRT.anchorMax = new Vector2(0f, 0.5f);
             avRT.pivot = new Vector2(0f, 0.5f);
-            avRT.anchoredPosition = new Vector2(14f, 0f);
-            avRT.sizeDelta = new Vector2(56f, 56f);
+            avRT.anchoredPosition = new Vector2(12f, 0f);
+            avRT.sizeDelta = new Vector2(52f, 52f);
             Image avImg = avatarGo.GetComponent<Image>();
             avImg.sprite = dinoSprite;
             avImg.preserveAspect = true;
 
-            CreateLabel(profileGo.transform, "PlayerName", font, "驯龙者 #001  |  Lv.1", 25, FontStyle.Bold, Color.white,
-                TextAnchor.MiddleLeft, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(84f, 4f), new Vector2(-16f, -4f));
+            CreateLabel(profileGo.transform, "PlayerName", font, "驯龙者 #001  |  Lv.1", 23, FontStyle.Bold, Color.white,
+                TextAnchor.MiddleLeft, new Vector2(0f, 0f), new Vector2(1f, 1f), new Vector2(76f, 4f), new Vector2(-14f, -4f));
 
-            // 1.15 左上角查找好友入口按钮（紧邻头像栏）
+            // 1.3 好友系统入口（紧贴货币栏正下方）
             Button friendsBtn = CreateTextPillButton(topBar.transform, "FriendsButton", pillSprite, font, "查找好友",
                 new Color(0.18f, 0.30f, 0.46f, 0.94f), 22,
-                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(378f, 0f), new Vector2(228f, 76f));
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, -86f), new Vector2(236f, 72f));
             Text friendsBtnTxt = friendsBtn.transform.Find("Text").GetComponent<Text>();
             RectTransform fbTxtRT = friendsBtnTxt.GetComponent<RectTransform>();
             fbTxtRT.offsetMin = new Vector2(54f, 0f);
@@ -471,70 +519,156 @@ namespace PixelSaur.Editor
             fbIconRT.anchorMax = new Vector2(0f, 0.5f);
             fbIconRT.pivot = new Vector2(0f, 0.5f);
             fbIconRT.anchoredPosition = new Vector2(14f, 0f);
-            fbIconRT.sizeDelta = new Vector2(38f, 38f);
+            fbIconRT.sizeDelta = new Vector2(36f, 36f);
             Image fbIconImg = fbIconGo.GetComponent<Image>();
             fbIconImg.sprite = playersSprite;
             fbIconImg.preserveAspect = true;
             fbIconImg.raycastTarget = false;
 
-            // 1.2 右上角货币栏占位 + 齿轮设置按钮
-            Button gearBtn = CreateIconPillButton(topBar.transform, "GearSettingsButton", pillSprite, gearSprite,
-                new Color(0.12f, 0.16f, 0.22f, 0.92f), new Vector2(1f, 0.5f), new Vector2(0f, 0f), new Vector2(78f, 78f));
-
-            Button amberAddBtn = CreateCurrencyChip(topBar.transform, "AmberCurrencyPlaceholder", pillSprite, waterSprite,
-                "60", new Vector2(-102f, 0f));
-
-            Button goldAddBtn = CreateCurrencyChip(topBar.transform, "GoldCurrencyPlaceholder", pillSprite, foodSprite,
-                "1,280", new Vector2(-342f, 0f));
-
-            // 2. 右侧主标题与辅助按钮区
+            // =========================================================================
+            // 2. 顶部偏中品牌标题（清爽展示，不遮挡 3D 霸王龙与左右面板）
+            // =========================================================================
             GameObject titlePanel = new GameObject("HeroTitleGroup", typeof(RectTransform));
             titlePanel.transform.SetParent(safeRT, false);
             RectTransform heroRT = titlePanel.GetComponent<RectTransform>();
-            heroRT.anchorMin = new Vector2(1f, 0.5f);
-            heroRT.anchorMax = new Vector2(1f, 0.5f);
-            heroRT.pivot = new Vector2(1f, 0.5f);
-            heroRT.anchoredPosition = new Vector2(-72f, 48f);
-            heroRT.sizeDelta = new Vector2(680f, 240f);
+            heroRT.anchorMin = new Vector2(0.5f, 1f);
+            heroRT.anchorMax = new Vector2(0.5f, 1f);
+            heroRT.pivot = new Vector2(0.5f, 1f);
+            heroRT.anchoredPosition = new Vector2(-40f, -104f);
+            heroRT.sizeDelta = new Vector2(560f, 128f);
 
-            Text mainTitleTxt = CreateLabel(titlePanel.transform, "GameTitle", font, "PIXELSaur", 86, FontStyle.Bold, Color.white,
-                TextAnchor.MiddleRight, new Vector2(0f, 0.38f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
+            Text mainTitleTxt = CreateLabel(titlePanel.transform, "GameTitle", font, "PIXELSaur", 64, FontStyle.Bold, Color.white,
+                TextAnchor.MiddleCenter, new Vector2(0f, 0.36f), new Vector2(1f, 1f), Vector2.zero, Vector2.zero);
             Outline titleOutline = mainTitleTxt.gameObject.AddComponent<Outline>();
             titleOutline.effectColor = new Color(0f, 0f, 0f, 0.85f);
             titleOutline.effectDistance = new Vector2(3f, -3f);
 
-            Text subTitleTxt = CreateLabel(titlePanel.transform, "SubTitle", font, "像素侏罗纪 · 3D 生存岛屿演示", 30, FontStyle.Bold, new Color(0.86f, 0.96f, 1.0f, 1f),
-                TextAnchor.MiddleRight, new Vector2(0f, 0f), new Vector2(1f, 0.36f), Vector2.zero, Vector2.zero);
+            Text subTitleTxt = CreateLabel(titlePanel.transform, "SubTitle", font, "像素侏罗纪 · 3D 生存岛屿演示", 23, FontStyle.Bold, new Color(0.86f, 0.96f, 1.0f, 1f),
+                TextAnchor.MiddleCenter, new Vector2(0f, 0f), new Vector2(1f, 0.36f), Vector2.zero, Vector2.zero);
             Outline subOutline = subTitleTxt.gameObject.AddComponent<Outline>();
             subOutline.effectColor = new Color(0f, 0f, 0f, 0.85f);
             subOutline.effectDistance = new Vector2(2f, -2f);
 
-            // 3. 右下角主动作区：【开始游戏】 + 图鉴/公告/任务/背包/商店
-            Button startBtn = CreateTextPillButton(safeRT, "StartGameButton", pillSprite, font, "开 始 游 戏",
-                new Color(0.18f, 0.68f, 0.34f, 0.98f), 38,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-64f, 64f), new Vector2(380f, 108f));
+            // 中下方轻微旋转提示（不阻挡触控拖拽 3D 恐龙）
+            GameObject rotHintGo = CreatePillCard(safeRT, "DragRotateHint", panelSprite, new Color(0.08f, 0.12f, 0.18f, 0.62f));
+            RectTransform rotHintRT = rotHintGo.GetComponent<RectTransform>();
+            rotHintRT.anchorMin = new Vector2(0.5f, 0f);
+            rotHintRT.anchorMax = new Vector2(0.5f, 0f);
+            rotHintRT.pivot = new Vector2(0.5f, 0f);
+            rotHintRT.anchoredPosition = new Vector2(-80f, 36f);
+            rotHintRT.sizeDelta = new Vector2(310f, 38f);
+            rotHintGo.GetComponent<Image>().raycastTarget = false;
+            CreateLabel(rotHintGo.transform, "Text", font, "◀  左右拖动旋转恐龙模型  ▶", 18, FontStyle.Bold, new Color(0.88f, 0.94f, 1f, 0.92f),
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
 
-            Button codexBtn = CreateTextPillButton(safeRT, "CodexButton", pillSprite, font, "恐龙图鉴",
-                new Color(0.16f, 0.24f, 0.34f, 0.94f), 25,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-466f, 74f), new Vector2(168f, 84f));
+            // =========================================================================
+            // 3. 右侧主功能垂直面板（保留原深灰蓝圆角底板与原按钮配色；互换每日任务与恐龙仓库，新增恐龙训练）
+            //    顺序：开始游戏 → 每日任务 → 恐龙仓库 → 恐龙商店 → 恐龙训练 (UP)
+            // =========================================================================
+            GameObject rightPanelGo = CreatePillCard(safeRT, "RightActionPanel", panelSprite, new Color(0.08f, 0.12f, 0.18f, 0.84f));
+            RectTransform rightPanelRT = rightPanelGo.GetComponent<RectTransform>();
+            rightPanelRT.anchorMin = new Vector2(1f, 0.5f);
+            rightPanelRT.anchorMax = new Vector2(1f, 0.5f);
+            rightPanelRT.pivot = new Vector2(1f, 0.5f);
+            rightPanelRT.anchoredPosition = new Vector2(-32f, 0f);
+            rightPanelRT.sizeDelta = new Vector2(360f, 756f);
 
-            Button noticeBtn = CreateTextPillButton(safeRT, "NoticeButton", pillSprite, font, "岛屿公告",
-                new Color(0.16f, 0.24f, 0.34f, 0.94f), 25,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-652f, 74f), new Vector2(168f, 84f));
+            Button startBtn = CreateTextPillButton(rightPanelGo.transform, "StartGameButton", pillSprite, font, "开 始 游 戏",
+                new Color(0.18f, 0.68f, 0.34f, 0.98f), 36,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -24f), new Vector2(320f, 130f));
 
-            Button questBtn = CreateTextPillButton(safeRT, "QuestButton", pillSprite, font, "每日任务",
-                new Color(0.20f, 0.34f, 0.50f, 0.96f), 25,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-838f, 74f), new Vector2(168f, 84f));
+            Button questBtn = CreateTextPillButton(rightPanelGo.transform, "QuestButton", pillSprite, font, "每日任务",
+                new Color(0.20f, 0.34f, 0.50f, 0.96f), 28,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -178f), new Vector2(320f, 114f));
 
-            Button inventoryBtn = CreateTextPillButton(safeRT, "InventoryButton", pillSprite, font, "恐龙仓库",
-                new Color(0.18f, 0.44f, 0.48f, 0.96f), 25,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-1024f, 74f), new Vector2(168f, 84f));
+            Button inventoryBtn = CreateTextPillButton(rightPanelGo.transform, "InventoryButton", pillSprite, font, "恐龙仓库",
+                new Color(0.18f, 0.44f, 0.48f, 0.96f), 28,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -314f), new Vector2(320f, 114f));
 
-            Button shopBtn = CreateTextPillButton(safeRT, "ShopButton", pillSprite, font, "恐龙商店",
-                new Color(0.54f, 0.36f, 0.16f, 0.96f), 25,
-                new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-1210f, 74f), new Vector2(168f, 84f));
+            Button shopBtn = CreateTextPillButton(rightPanelGo.transform, "ShopButton", pillSprite, font, "恐龙商店",
+                new Color(0.54f, 0.36f, 0.16f, 0.96f), 28,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -450f), new Vector2(320f, 114f));
 
-            // 4. 面板管理器测试弹窗：占位信息窗口 (初始隐藏)
+            Button trainingBtn = CreateTextPillButton(rightPanelGo.transform, "TrainingButton", pillSprite, font, "恐龙训练",
+                new Color(0.32f, 0.24f, 0.48f, 0.96f), 28,
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -586f), new Vector2(320f, 114f));
+
+            // 恐龙训练按钮右侧 UP 小角标（与原深色系融合）
+            GameObject upBadgeGo = CreatePillCard(trainingBtn.transform, "UpBadge", panelSprite, new Color(0.86f, 0.66f, 0.20f, 0.98f));
+            RectTransform upBadgeRT = upBadgeGo.GetComponent<RectTransform>();
+            upBadgeRT.anchorMin = new Vector2(1f, 0.5f);
+            upBadgeRT.anchorMax = new Vector2(1f, 0.5f);
+            upBadgeRT.pivot = new Vector2(1f, 0.5f);
+            upBadgeRT.anchoredPosition = new Vector2(-18f, 0f);
+            upBadgeRT.sizeDelta = new Vector2(54f, 34f);
+            upBadgeGo.GetComponent<Image>().raycastTarget = false;
+            CreateLabel(upBadgeGo.transform, "Text", font, "UP", 18, FontStyle.Bold, new Color(0.10f, 0.12f, 0.16f, 1f),
+                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+
+            // =========================================================================
+            // 4. 左下角可收起杂项收纳面板（默认收起为向右箭头 "设置 ▶"，点击展开收纳设置/公告/图鉴/布局）
+            // =========================================================================
+            GameObject drawerGo = CreatePillCard(safeRT, "MiscDrawerPanel", panelSprite, new Color(0.08f, 0.12f, 0.18f, 0.88f));
+            drawerGo.AddComponent<RectMask2D>();
+            RectTransform drawerRT = drawerGo.GetComponent<RectTransform>();
+            drawerRT.anchorMin = new Vector2(0f, 0f);
+            drawerRT.anchorMax = new Vector2(0f, 0f);
+            drawerRT.pivot = new Vector2(0f, 0f);
+            drawerRT.anchoredPosition = new Vector2(28f, 32f);
+            drawerRT.sizeDelta = new Vector2(124f, 84f);
+
+            Button drawerToggleBtn = CreateTextPillButton(drawerGo.transform, "MiscDrawerToggleButton", pillSprite, font, "设置 ▶",
+                new Color(0.16f, 0.24f, 0.34f, 0.96f), 22,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(8f, 0f), new Vector2(108f, 68f));
+            Text drawerToggleTxt = drawerToggleBtn.transform.Find("Text").GetComponent<Text>();
+
+            GameObject drawerItemsGo = new GameObject("MiscDrawerItemsGroup", typeof(RectTransform));
+            drawerItemsGo.transform.SetParent(drawerGo.transform, false);
+            RectTransform itemsRT = drawerItemsGo.GetComponent<RectTransform>();
+            itemsRT.anchorMin = new Vector2(0f, 0.5f);
+            itemsRT.anchorMax = new Vector2(0f, 0.5f);
+            itemsRT.pivot = new Vector2(0f, 0.5f);
+            itemsRT.anchoredPosition = new Vector2(124f, 0f);
+            itemsRT.sizeDelta = new Vector2(492f, 72f);
+
+            // 杂项 1：齿轮设置
+            Button gearBtn = CreateTextPillButton(drawerItemsGo.transform, "GearSettingsButton", pillSprite, font, "设置",
+                new Color(0.14f, 0.20f, 0.28f, 0.96f), 21,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0f), new Vector2(114f, 68f));
+            RectTransform gearTxtRT = gearBtn.transform.Find("Text").GetComponent<RectTransform>();
+            gearTxtRT.offsetMin = new Vector2(42f, 0f);
+            gearTxtRT.offsetMax = new Vector2(-6f, 0f);
+            GameObject gearIconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            gearIconGo.transform.SetParent(gearBtn.transform, false);
+            RectTransform gIrt = gearIconGo.GetComponent<RectTransform>();
+            gIrt.anchorMin = new Vector2(0f, 0.5f);
+            gIrt.anchorMax = new Vector2(0f, 0.5f);
+            gIrt.pivot = new Vector2(0f, 0.5f);
+            gIrt.anchoredPosition = new Vector2(10f, 0f);
+            gIrt.sizeDelta = new Vector2(32f, 32f);
+            Image gImg = gearIconGo.GetComponent<Image>();
+            gImg.sprite = gearSprite;
+            gImg.preserveAspect = true;
+            gImg.raycastTarget = false;
+
+            // 杂项 2：岛屿公告
+            Button noticeBtn = CreateTextPillButton(drawerItemsGo.transform, "NoticeButton", pillSprite, font, "岛屿公告",
+                new Color(0.16f, 0.24f, 0.34f, 0.96f), 21,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(122f, 0f), new Vector2(118f, 68f));
+
+            // 杂项 3：恐龙图鉴
+            Button codexBtn = CreateTextPillButton(drawerItemsGo.transform, "CodexButton", pillSprite, font, "恐龙图鉴",
+                new Color(0.16f, 0.24f, 0.34f, 0.96f), 21,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(248f, 0f), new Vector2(118f, 68f));
+
+            // 杂项 4：按键布局编辑器快捷入口
+            Button hudLayoutBtn = CreateTextPillButton(drawerItemsGo.transform, "HudLayoutShortcutButton", pillSprite, font, "按键布局",
+                new Color(0.16f, 0.24f, 0.34f, 0.96f), 21,
+                new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(374f, 0f), new Vector2(118f, 68f));
+
+            drawerItemsGo.SetActive(false);
+
+            // 5. 面板管理器测试弹窗：占位信息窗口 (初始隐藏)
             GameObject modalGo = CreatePillCard(safeRT, "InfoModalPanel", panelSprite, new Color(0.08f, 0.12f, 0.18f, 0.98f));
             RectTransform modalRT = modalGo.GetComponent<RectTransform>();
             modalRT.anchorMin = new Vector2(0.5f, 0.5f);
@@ -649,6 +783,14 @@ namespace PixelSaur.Editor
             so.FindProperty("questButton").objectReferenceValue = questBtn;
             so.FindProperty("inventoryButton").objectReferenceValue = inventoryBtn;
             so.FindProperty("shopButton").objectReferenceValue = shopBtn;
+            so.FindProperty("trainingButton").objectReferenceValue = trainingBtn;
+            so.FindProperty("hudLayoutButton").objectReferenceValue = hudLayoutBtn;
+            so.FindProperty("miscDrawerRect").objectReferenceValue = drawerRT;
+            so.FindProperty("miscDrawerToggleButton").objectReferenceValue = drawerToggleBtn;
+            so.FindProperty("miscDrawerToggleText").objectReferenceValue = drawerToggleTxt;
+            so.FindProperty("miscDrawerItemsGroup").objectReferenceValue = drawerItemsGo;
+            so.FindProperty("miscDrawerCollapsedWidth").floatValue = 124f;
+            so.FindProperty("miscDrawerExpandedWidth").floatValue = 626f;
             so.FindProperty("friendsButton").objectReferenceValue = friendsBtn;
             so.FindProperty("friendsButtonLabel").objectReferenceValue = friendsBtnTxt;
             so.FindProperty("goldAmountText").objectReferenceValue = goldAddBtn.transform.parent.Find("Amount").GetComponent<Text>();
@@ -724,6 +866,39 @@ namespace PixelSaur.Editor
             iImg.preserveAspect = true;
             iImg.raycastTarget = false;
             return btn;
+        }
+
+        private static Button CreateCurrencyChipLeft(Transform parent, string name, Sprite pillSprite, Sprite iconSprite, string amountText, Vector2 leftTopPos)
+        {
+            Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            GameObject go = CreatePillCard(parent, name, pillSprite, new Color(0.10f, 0.14f, 0.20f, 0.90f));
+            RectTransform rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0f, 1f);
+            rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 1f);
+            rt.anchoredPosition = leftTopPos;
+            rt.sizeDelta = new Vector2(222f, 74f);
+
+            GameObject iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(go.transform, false);
+            RectTransform irt = iconGo.GetComponent<RectTransform>();
+            irt.anchorMin = new Vector2(0f, 0.5f);
+            irt.anchorMax = new Vector2(0f, 0.5f);
+            irt.pivot = new Vector2(0f, 0.5f);
+            irt.anchoredPosition = new Vector2(12f, 0f);
+            irt.sizeDelta = new Vector2(46f, 46f);
+            Image iImg = iconGo.GetComponent<Image>();
+            iImg.sprite = iconSprite;
+            iImg.preserveAspect = true;
+            iImg.raycastTarget = false;
+
+            CreateLabel(go.transform, "Amount", font, amountText, 24, FontStyle.Bold, Color.white,
+                TextAnchor.MiddleLeft, new Vector2(0f, 0f), new Vector2(0.74f, 1f), new Vector2(66f, 0f), Vector2.zero);
+
+            Button addBtn = CreateTextPillButton(go.transform, "AddButton", pillSprite, font, "+",
+                new Color(0.20f, 0.54f, 0.34f, 0.96f), 26,
+                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(-10f, 0f), new Vector2(46f, 46f));
+            return addBtn;
         }
 
         private static Button CreateCurrencyChip(Transform parent, string name, Sprite pillSprite, Sprite iconSprite, string amountText, Vector2 rightPos)
@@ -908,6 +1083,8 @@ namespace PixelSaur.Editor
             so.FindProperty("pillBgSprite").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/hud_pill_bg_64x64.png");
             so.FindProperty("gearSprite").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_gear_32x32.png");
             so.FindProperty("playersSprite").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_players_32x32.png");
+            so.FindProperty("sprintRunSprite").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_pterosaur_run_32x32.png");
+            so.FindProperty("sprintLockSprite").objectReferenceValue = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Textures/UI/icon_sprint_lock_32x32.png");
             so.ApplyModifiedPropertiesWithoutUndo();
             hud.EnsureUIHierarchy();
             return hud;

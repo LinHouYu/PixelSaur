@@ -137,27 +137,27 @@ namespace PixelSaur.UI
                 "skin_volcano");
 
             // 3. 测试充值页（便于一键获取测试货币购买恐龙与皮肤）
-            AddRecharge("recharge_amber_60", "+60 远古琥珀（测试充值）",
+            AddRecharge("recharge_amber_60", "+60 琥珀（测试充值）",
                 "免支付点击即到账 · 立即累加琥珀",
-                "点击【立即充值】直接获得 60 远古琥珀并保存至本地货币栏。",
+                "点击【立即充值】直接获得 60 琥珀并保存至本地货币栏。",
                 "测试充值", new Color(0.24f, 0.66f, 0.98f, 1f), new Color(0.28f, 0.78f, 1f, 1f), "water",
                 goldGain: 0, amberGain: 60);
 
-            AddRecharge("recharge_amber_300", "+300 远古琥珀（测试大礼包）",
+            AddRecharge("recharge_amber_300", "+300 琥珀（测试大礼包）",
                 "免支付点击即到账 · 畅买传说恐龙与皮肤",
-                "点击【立即充值】直接到账 300 远古琥珀，足够解锁所有琥珀限定恐龙与皮肤。",
+                "点击【立即充值】直接到账 300 琥珀，足够解锁所有琥珀限定恐龙与皮肤。",
                 "推荐测试", new Color(0.68f, 0.42f, 0.96f, 1f), new Color(0.32f, 0.84f, 1f, 1f), "water",
                 goldGain: 0, amberGain: 300);
 
-            AddRecharge("recharge_fossil_500", "+500 恐龙化石（测试补给）",
-                "免支付点击即到账 · 畅买化石恐龙与皮肤",
-                "点击【立即充值】立即获得 500 恐龙化石，随时用于购买仓库恐龙与皮肤。",
-                "化石补给", new Color(0.95f, 0.68f, 0.20f, 1f), new Color(0.94f, 0.58f, 0.24f, 1f), "food",
+            AddRecharge("recharge_fossil_500", "+500 化石币（测试补给）",
+                "免支付点击即到账 · 畅买化石币恐龙与皮肤",
+                "点击【立即充值】立即获得 500 化石币，随时用于购买仓库恐龙与皮肤。",
+                "化石币补给", new Color(0.95f, 0.68f, 0.20f, 1f), new Color(0.94f, 0.58f, 0.24f, 1f), "food",
                 goldGain: 500, amberGain: 0);
 
-            AddRecharge("recharge_fossil_1500", "+1,500 恐龙化石（至尊测试包）",
+            AddRecharge("recharge_fossil_1500", "+1,500 化石币（至尊测试包）",
                 "大额测试补给 · 点击瞬时累加",
-                "点击【立即充值】立即增加 1,500 恐龙化石，同步刷新顶部货币余额。",
+                "点击【立即充值】立即增加 1,500 化石币，同步刷新顶部货币余额。",
                 "尊享测试", new Color(0.95f, 0.68f, 0.20f, 1f), new Color(0.98f, 0.72f, 0.22f, 1f), "dino_skill2",
                 goldGain: 1500, amberGain: 0);
         }
@@ -229,7 +229,7 @@ namespace PixelSaur.UI
 
         public static string GetCurrencyName(ShopCurrency currency)
         {
-            return currency == ShopCurrency.Fossil ? "恐龙化石" : "琥珀";
+            return currency == ShopCurrency.Fossil ? "化石币" : "琥珀";
         }
 
         public static int GetCurrencyBalance(ShopCurrency currency)
@@ -271,7 +271,7 @@ namespace PixelSaur.UI
 
                 if (product.rechargeAmber > 0 && product.rechargeGold > 0)
                 {
-                    feedbackMessage = $"✓ 测试充值成功：+{product.rechargeGold} 恐龙化石，+{product.rechargeAmber} 琥珀！";
+                    feedbackMessage = $"✓ 测试充值成功：+{product.rechargeGold} 化石币，+{product.rechargeAmber} 琥珀！";
                 }
                 else if (product.rechargeAmber > 0)
                 {
@@ -279,7 +279,7 @@ namespace PixelSaur.UI
                 }
                 else
                 {
-                    feedbackMessage = $"✓ 测试充值成功：+{product.rechargeGold} 恐龙化石已到账！";
+                    feedbackMessage = $"✓ 测试充值成功：+{product.rechargeGold} 化石币已到账！";
                 }
                 return true;
             }
