@@ -39,6 +39,7 @@ namespace PixelSaur.UI
         public const string KeyDynamicJoystick = "SETTING_CTRL_DYNAMIC_JOYSTICK";
         public const string KeyStandaloneSprintBtn = "SETTING_CTRL_STANDALONE_SPRINT";
         public const string KeyStandaloneEatDrinkBtn = "SETTING_CTRL_STANDALONE_EAT_DRINK";
+        public const string KeyStandaloneEatDrinkTapMode = "SETTING_CTRL_STANDALONE_EAT_DRINK_TAP";
         public const string KeyHaptics = "SETTING_CTRL_HAPTICS";
         public const string KeyAttackLock = "SETTING_CTRL_ATTACK_LOCK";
         public const string KeyControlGuide = "SETTING_CTRL_KEY_GUIDE";
@@ -232,7 +233,15 @@ namespace PixelSaur.UI
             {
                 key = KeyStandaloneEatDrinkBtn,
                 title = "独立喝水 / 吃肉按键",
-                desc = "开启后显示独立吃肉与喝水长按按钮；关闭后隐藏并恢复长按攻击键吃肉/喝水",
+                desc = "开启后显示独立吃肉与喝水按钮；关闭后隐藏并恢复长按攻击键吃肉/喝水",
+                defaultValue = 0,
+                widgetType = ItemWidgetType.Toggle
+            },
+            new SettingItemDef
+            {
+                key = KeyStandaloneEatDrinkTapMode,
+                title = "独立吃肉 / 喝水单击触发",
+                desc = "开启后独立吃肉/喝水键点一下即持续进食或喝水（再点一次或移动打断）；关闭时保持长按触发",
                 defaultValue = 0,
                 widgetType = ItemWidgetType.Toggle
             },
@@ -439,9 +448,10 @@ namespace PixelSaur.UI
             int dynJoy = PlayerPrefs.GetInt(KeyDynamicJoystick, 0);
             int standaloneSprint = PlayerPrefs.GetInt(KeyStandaloneSprintBtn, 0);
             int standaloneEatDrink = PlayerPrefs.GetInt(KeyStandaloneEatDrinkBtn, 0);
+            int standaloneEatDrinkTap = PlayerPrefs.GetInt(KeyStandaloneEatDrinkTapMode, 0);
 
             ApplyGraphicsValues(qualityPreset, disableGrass, grassRes, renderScale, vsync, fpsLimit, waterRipple);
-            ApplyControlsValues(dynJoy, bgmVolume, sfxVolume, lookSens, standaloneSprint, standaloneEatDrink);
+            ApplyControlsValues(dynJoy, bgmVolume, sfxVolume, lookSens, standaloneSprint, standaloneEatDrink, standaloneEatDrinkTap);
         }
 
         private static UniversalRenderPipelineAsset GetActiveURPAsset()
@@ -488,7 +498,7 @@ namespace PixelSaur.UI
             }
         }
 
-        private static void ApplyControlsValues(int dynamicJoystick, int bgmVolume, int sfxVolume, int lookSensitivityPercent, int standaloneSprint, int standaloneEatDrink)
+        private static void ApplyControlsValues(int dynamicJoystick, int bgmVolume, int sfxVolume, int lookSensitivityPercent, int standaloneSprint, int standaloneEatDrink, int standaloneEatDrinkTap)
         {
             if (Application.isPlaying)
             {
@@ -500,10 +510,12 @@ namespace PixelSaur.UI
                 }
 
                 bool eatDrinkOn = standaloneEatDrink == 1;
+                bool eatDrinkTapOn = standaloneEatDrinkTap == 1;
                 var interaction = FindAnyObjectByType<PixelSaur.Combat.DinoInteractionController>(FindObjectsInactive.Include);
                 if (interaction != null)
                 {
                     interaction.StandaloneEatDrinkMode = eatDrinkOn;
+                    interaction.StandaloneEatDrinkTapMode = eatDrinkTapOn;
                 }
                 DinoEatDrinkButton.RefreshAllVisibility(eatDrinkOn);
 
@@ -799,7 +811,8 @@ namespace PixelSaur.UI
                 _committedSettings.TryGetValue(KeySfxVolume, out int sfx) ? sfx : 80,
                 _committedSettings.TryGetValue(KeyLookSensitivity, out int sens) ? sens : 100,
                 _committedSettings.TryGetValue(KeyStandaloneSprintBtn, out int sSprint) ? sSprint : 0,
-                _committedSettings.TryGetValue(KeyStandaloneEatDrinkBtn, out int sEatDrink) ? sEatDrink : 0
+                _committedSettings.TryGetValue(KeyStandaloneEatDrinkBtn, out int sEatDrink) ? sEatDrink : 0,
+                _committedSettings.TryGetValue(KeyStandaloneEatDrinkTapMode, out int sEatDrinkTap) ? sEatDrinkTap : 0
             );
         }
 

@@ -65,12 +65,48 @@ namespace PixelSaur.Combat
         private bool _mobileButtonPressed = false;
         private bool _eatButtonPressed = false;
         private bool _drinkButtonPressed = false;
+        private bool _eatTapLatched = false;
+        private bool _drinkTapLatched = false;
         private float _holdTimer = 0f;
 
+        private bool _standaloneEatDrinkMode;
+        private bool _standaloneEatDrinkTapMode;
+
         /// <summary>
-        /// 开启后使用独立吃肉/喝水按键长按交互，关闭后恢复长按攻击键交互
+        /// 开启后使用独立吃肉/喝水按键交互，关闭后恢复长按攻击键交互
         /// </summary>
-        public bool StandaloneEatDrinkMode { get; set; }
+        public bool StandaloneEatDrinkMode
+        {
+            get => _standaloneEatDrinkMode;
+            set
+            {
+                _standaloneEatDrinkMode = value;
+                if (!_standaloneEatDrinkMode)
+                {
+                    _eatButtonPressed = false;
+                    _drinkButtonPressed = false;
+                    _eatTapLatched = false;
+                    _drinkTapLatched = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 独立吃肉/喝水按键触发模式：true = 单击一次即持续触发（再点或移动打断）；false = 长按触发
+        /// </summary>
+        public bool StandaloneEatDrinkTapMode
+        {
+            get => _standaloneEatDrinkTapMode;
+            set
+            {
+                _standaloneEatDrinkTapMode = value;
+                if (!_standaloneEatDrinkTapMode)
+                {
+                    _eatTapLatched = false;
+                    _drinkTapLatched = false;
+                }
+            }
+        }
 
         public bool CanDrinkWater { get; private set; }
         public bool CanEatPrey { get; private set; }
@@ -88,7 +124,7 @@ namespace PixelSaur.Combat
         public void SetEatButtonPressed(bool pressed)
         {
             _eatButtonPressed = pressed;
-            if (!pressed && currentInteraction == InteractionType.EatingPrey)
+            if (!pressed && !StandaloneEatDrinkTapMode && currentInteraction == InteractionType.EatingPrey)
             {
                 InterruptInteraction("独立吃肉按键松开，打断进食");
             }
@@ -97,9 +133,61 @@ namespace PixelSaur.Combat
         public void SetDrinkButtonPressed(bool pressed)
         {
             _drinkButtonPressed = pressed;
-            if (!pressed && currentInteraction == InteractionType.DrinkingWater)
+            if (!pressed && !StandaloneEatDrinkTapMode && currentInteraction == InteractionType.DrinkingWater)
             {
                 InterruptInteraction("独立喝水按键松开，打断饮水");
+            }
+        }
+
+        /// <summary>
+        /// 独立吃肉按键单击模式：点一次立即进入持续进食，再次点击取消进食
+        /// </summary>
+        public void TriggerStandaloneEatTap()
+        {
+            if (!StandaloneEatDrinkMode || !StandaloneEatDrinkTapMode) return;
+
+            if (currentInteraction == InteractionType.EatingPrey)
+            {
+                InterruptInteraction("再次点击吃肉按键，停止进食");
+                return;
+            }
+
+            if (currentInteraction != InteractionType.None)
+            {
+                InterruptInteraction("切换至进食动作");
+            }
+
+            if (CanEatPrey)
+            {
+                _drinkTapLatched = false;
+                _eatTapLatched = true;
+                _holdTimer = triggerDelay;
+            }
+        }
+
+        /// <summary>
+        /// 独立喝水按键单击模式：点一次立即进入持续喝水，再次点击取消喝水
+        /// </summary>
+        public void TriggerStandaloneDrinkTap()
+        {
+            if (!StandaloneEatDrinkMode || !StandaloneEatDrinkTapMode) return;
+
+            if (currentInteraction == InteractionType.DrinkingWater)
+            {
+                InterruptInteraction("再次点击喝水按键，停止饮水");
+                return;
+            }
+
+            if (currentInteraction != InteractionType.None)
+            {
+                InterruptInteraction("切换至饮水动作");
+            }
+
+            if (CanDrinkWater)
+            {
+                _eatTapLatched = false;
+                _drinkTapLatched = true;
+                _holdTimer = triggerDelay;
             }
         }
 
@@ -109,7 +197,8 @@ namespace PixelSaur.Combat
             _playerController = GetComponent<PlayerController>();
             _characterController = GetComponent<CharacterController>();
             _indicator = GetComponentInChildren<DinoAttackIndicator>();
-            StandaloneEatDrinkMode = PlayerPrefs.GetInt(SubSettingsPageHUD.KeyStandaloneEatDrinkBtn, 0) == 1;
+            _standaloneEatDrinkMode = PlayerPrefs.GetInt(SubSettingsPageHUD.KeyStandaloneEatDrinkBtn, 0) == 1;
+            _standaloneEatDrinkTapMode = PlayerPrefs.GetInt(SubSettingsPageHUD.KeyStandaloneEatDrinkTapMode, 0) == 1;
 
             Screen.autorotateToPortrait = false;
             Screen.autorotateToPortraitUpsideDown = false;
@@ -269,7 +358,7 @@ namespace PixelSaur.Combat
             CanEatPrey = ediblePrey != null;
             CanDrinkWater = isNearWater && (PlayerStatusUI.Instance == null || PlayerStatusUI.Instance.Thirst < 100f);
 
-            // 3. 判定长按状态 (独立按键模式分别检测吃肉/喝水按键；默认模式检测长按攻击键；PC 支持 J/E)
+            // 3. 判定触发状态 (独立按键支持长按或单击模式；默认模式检测长按攻击键；PC 支持 J/E)
             bool pcHold = false;
 #if ENABLE_INPUT_SYSTEM
             if (UnityEngine.InputSystem.Keyboard.current != null)
@@ -279,23 +368,28 @@ namespace PixelSaur.Combat
 #else
             pcHold = Input.GetKey(KeyCode.J) || Input.GetKey(KeyCode.E);
 #endif
+            if (!CanEatPrey) _eatTapLatched = false;
+            if (!CanDrinkWater) _drinkTapLatched = false;
+
             bool wantsEat = StandaloneEatDrinkMode
-                ? (_eatButtonPressed || pcHold)
+                ? (StandaloneEatDrinkTapMode ? (_eatTapLatched || pcHold) : (_eatButtonPressed || pcHold))
                 : (_mobileButtonPressed || pcHold);
             bool wantsDrink = StandaloneEatDrinkMode
-                ? (_drinkButtonPressed || pcHold)
+                ? (StandaloneEatDrinkTapMode ? (_drinkTapLatched || pcHold) : (_drinkButtonPressed || pcHold))
                 : (_mobileButtonPressed || pcHold);
 
             bool canStartEat = wantsEat && CanEatPrey;
             bool canStartDrink = wantsDrink && CanDrinkWater;
+            bool instantTapStart = StandaloneEatDrinkMode && StandaloneEatDrinkTapMode
+                && ((_eatTapLatched && CanEatPrey) || (_drinkTapLatched && CanDrinkWater));
 
-            // 4. 尚未进入交互时：必须长按按键满 0.4 秒才触发，杜绝直接走入水域自动喝水的Bug
+            // 4. 尚未进入交互时：长按模式需满 0.4 秒，独立按键单击模式点一下立即触发
             if (currentInteraction == InteractionType.None)
             {
                 if (canStartEat || canStartDrink)
                 {
                     _holdTimer += Time.deltaTime;
-                    if (_holdTimer >= triggerDelay)
+                    if (instantTapStart || _holdTimer >= triggerDelay)
                     {
                         if (canStartEat)
                         {
@@ -383,6 +477,10 @@ namespace PixelSaur.Combat
 
         public void InterruptInteraction(string reason)
         {
+            _eatTapLatched = false;
+            _drinkTapLatched = false;
+            _holdTimer = 0f;
+
             if (currentInteraction != InteractionType.None)
             {
                 InteractionType endedType = currentInteraction;

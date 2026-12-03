@@ -23,10 +23,11 @@ namespace PixelSaur.UI
         [Header("功能模式")]
         [SerializeField] private EatDrinkButtonMode mode = EatDrinkButtonMode.Eat;
 
-        [Header("按压反馈效果")]
+        [Header("按压与运行态反馈效果")]
         [SerializeField] private float pressScale = 0.92f;
         [SerializeField] private Color normalColor = Color.white;
         [SerializeField] private Color pressColor = new Color(0.76f, 0.76f, 0.76f, 1f);
+        [SerializeField] private Color activeTapColor = new Color(1.0f, 0.94f, 0.55f, 1f);
 
         [Header("128x128 像素按钮贴图")]
         [SerializeField] private Sprite iconSprite;
@@ -49,6 +50,20 @@ namespace PixelSaur.UI
                 bool enabledSetting = PlayerPrefs.GetInt(SubSettingsPageHUD.KeyStandaloneEatDrinkBtn, 0) == 1;
                 gameObject.SetActive(enabledSetting);
             }
+        }
+
+        private void Update()
+        {
+            if (!Application.isPlaying || _bgImage == null || _isPointerDown) return;
+
+            bool isThisActionActive = false;
+            var ctrl = DinoInteractionController.Instance;
+            if (ctrl != null && ctrl.StandaloneEatDrinkMode && ctrl.StandaloneEatDrinkTapMode)
+            {
+                isThisActionActive = (mode == EatDrinkButtonMode.Eat && ctrl.CurrentInteraction == InteractionType.EatingPrey)
+                    || (mode == EatDrinkButtonMode.Drink && ctrl.CurrentInteraction == InteractionType.DrinkingWater);
+            }
+            _bgImage.color = isThisActionActive ? activeTapColor : normalColor;
         }
 
         private void OnEnable()
@@ -121,40 +136,57 @@ namespace PixelSaur.UI
             transform.localScale = _originalScale * pressScale;
             if (_bgImage != null) _bgImage.color = pressColor;
 
-            if (DinoInteractionController.Instance != null)
+            var ctrl = DinoInteractionController.Instance;
+            if (ctrl != null)
             {
-                if (mode == EatDrinkButtonMode.Eat)
-                    DinoInteractionController.Instance.SetEatButtonPressed(true);
+                if (ctrl.StandaloneEatDrinkTapMode)
+                {
+                    // 单击触发模式：点一次开始持续进食/喝水，再次点击停止
+                    if (mode == EatDrinkButtonMode.Eat)
+                        ctrl.TriggerStandaloneEatTap();
+                    else
+                        ctrl.TriggerStandaloneDrinkTap();
+                }
                 else
-                    DinoInteractionController.Instance.SetDrinkButtonPressed(true);
+                {
+                    // 长按触发模式：按住触发，松手打断
+                    if (mode == EatDrinkButtonMode.Eat)
+                        ctrl.SetEatButtonPressed(true);
+                    else
+                        ctrl.SetDrinkButtonPressed(true);
+                }
             }
         }
 
         public void OnPointerUp(PointerEventData eventData)
         {
-            ReleaseHold();
+            ReleaseHold(interruptTap: false);
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
             if (_isPointerDown)
             {
-                ReleaseHold();
+                ReleaseHold(interruptTap: false);
             }
         }
 
-        private void ReleaseHold()
+        private void ReleaseHold(bool interruptTap = true)
         {
             _isPointerDown = false;
             transform.localScale = _originalScale;
             if (_bgImage != null) _bgImage.color = normalColor;
 
-            if (DinoInteractionController.Instance != null)
+            var ctrl = DinoInteractionController.Instance;
+            if (ctrl != null)
             {
-                if (mode == EatDrinkButtonMode.Eat)
-                    DinoInteractionController.Instance.SetEatButtonPressed(false);
-                else
-                    DinoInteractionController.Instance.SetDrinkButtonPressed(false);
+                if (!ctrl.StandaloneEatDrinkTapMode || interruptTap)
+                {
+                    if (mode == EatDrinkButtonMode.Eat)
+                        ctrl.SetEatButtonPressed(false);
+                    else
+                        ctrl.SetDrinkButtonPressed(false);
+                }
             }
         }
 
